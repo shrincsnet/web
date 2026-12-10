@@ -8,6 +8,7 @@ ExecStart=/usr/local/bin/node /opt/shrincsnet-mcp/server.mjs
 WorkingDirectory=/opt/shrincsnet-mcp
 Environment=PORT=8090 HOST=127.0.0.1 NODE_ENV=production
 LoadCredential=rpcpass:/etc/mempool/rpcpass
+LoadCredential=mcptoken:/etc/p2mr-faucet/mcptoken
 DynamicUser=yes
 Restart=always
 RestartSec=5

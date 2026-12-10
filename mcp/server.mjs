@@ -7,7 +7,7 @@
 
 import http from 'node:http';
 import { readFileSync } from 'node:fs';
-import { createHash, webcrypto } from 'node:crypto';
+import { webcrypto } from 'node:crypto';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import { z } from 'zod';
@@ -23,6 +23,12 @@ const RPC_USER = process.env.RPC_USER ?? 'explorer';
 const RPC_PASS = process.env.CREDENTIALS_DIRECTORY
   ? readFileSync(`${process.env.CREDENTIALS_DIRECTORY}/rpcpass`, 'utf8').trim()
   : process.env.RPC_PASS ?? '';
+const FAUCET_TOKEN = (() => {
+  if (process.env.CREDENTIALS_DIRECTORY) {
+    try { return readFileSync(`${process.env.CREDENTIALS_DIRECTORY}/mcptoken`, 'utf8').trim(); } catch {}
+  }
+  return process.env.FAUCET_TOKEN ?? '';
+})();
 const LLMS_FULL = readFileSync(process.env.LLMS_FULL ?? `${HERE}llms-full.txt`, 'utf8');
 const VERSION = '1.0.0';
 const TREE_DEPTH = 64;
@@ -326,29 +332,30 @@ Read the resource shrincsnet://docs/llms-full.txt for the consensus rules and AP
   server.registerTool('faucet_info', {
     title: 'Faucet info', description: 'Faucet balance, limits and recent claims.', inputSchema: {}, annotations: ro,
   }, wrap(async () => {
-    const j = await (await fetch(`${FAUCET}/api/info`)).json();
+    const j = await (await fetch(`${FAUCET}/api/info`, { signal: AbortSignal.timeout(10_000) })).json();
     delete j.network;
     return j;
   }));
 
   server.registerTool('faucet_claim', {
     title: 'Claim from faucet',
-    description: 'Send test coins from the faucet to an address. This server solves the proof of work. Rate-limited per client IP (one claim per cooldown, daily cap); see faucet_info for limits.',
+    description: 'Send test coins from the faucet to an address. Rate-limited per client IP and per address (cooldown, daily cap); see faucet_info for limits.',
     inputSchema: { address: ADDRESS, sats: z.number().int().min(10_000).max(100_000_000).default(10_000_000) },
     annotations: { destructiveHint: false, openWorldHint: true },
   }, wrap(async ({ address, sats }) => {
-    const { challenge, bits } = await (await fetch(`${FAUCET}/api/challenge`)).json();
-    let n = 0;
-    for (;; n++) {
-      const h = createHash('sha256').update(`${challenge}:${n}`).digest();
-      let z = 0; for (const byte of h) { if (byte === 0) { z += 8; continue; } z += Math.clz32(byte) - 24; break; }
-      if (z >= bits) break;
-      if (n % 50_000 === 0) await new Promise((r) => setImmediate(r));
-    }
-    const r = await fetch(`${FAUCET}/api/claim`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': clientIp },
-      body: JSON.stringify({ address, sats, challenge, nonce: String(n) }) });
-    const j = await r.json();
-    if (!r.ok) throw new UserError(`faucet: ${j.error ?? r.status}`);
+    if (!FAUCET_TOKEN) throw new UserError('faucet: MCP claims are not enabled on this host');
+    const r = await fetch(`${FAUCET}/api/claim`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Forwarded-For': clientIp,
+        'X-Faucet-Token': FAUCET_TOKEN,
+      },
+      body: JSON.stringify({ address, sats }),
+      signal: AbortSignal.timeout(90_000),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new UserError(`faucet: ${j.error ?? `HTTP ${r.status}`}`);
     return { ...j, sats, address, explorer: `https://mempool.shrincsnet.com/tx/${j.txid}`, note: 'Confirms in the next block (about 150 s).' };
   }));
 

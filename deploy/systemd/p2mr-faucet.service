@@ -5,6 +5,7 @@ Wants=bitcoind.service
 
 [Service]
 EnvironmentFile=/etc/p2mr-faucet/faucet.env
+LoadCredential=mcptoken:/etc/p2mr-faucet/mcptoken
 ExecStart=/usr/bin/python3 -I /opt/p2mr-faucet/faucet.py
 User=faucet
 Group=faucet

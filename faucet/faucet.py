@@ -36,6 +36,10 @@ TRUST_PROXY = E.get("TRUST_PROXY", "0") == "1"
 SIGNET_CHALLENGE = E.get("SIGNET_CHALLENGE", "")
 SEED_NODE = E.get("SEED_NODE", "")
 INDEX_HTML = (Path(__file__).parent / "index.html").read_bytes()
+_cred = Path(E.get("CREDENTIALS_DIRECTORY", "/nonexistent")) / "mcptoken"
+MCP_TOKEN = _cred.read_bytes().strip() if _cred.is_file() else b""
+if len(MCP_TOKEN) < 32:
+    MCP_TOKEN = b""  # fail closed if missing or too short
 
 send_lock = threading.Lock()
 db_lock = threading.Lock()
@@ -96,7 +100,7 @@ def check_pow(challenge, nonce):
     try:
         cid, ts, bits, sig = challenge.split(".")
         ts, bits = int(ts), int(bits)
-    except ValueError:
+    except (ValueError, AttributeError):
         raise ValueError("malformed challenge")
     msg = f"{cid}.{ts}.{bits}"
     good = hmac.new(SECRET, msg.encode(), hashlib.sha256).hexdigest()[:32]
@@ -116,7 +120,7 @@ def check_pow(challenge, nonce):
 
 # ---- claim logic ---------------------------------------------------------
 
-def claim(ip, address, sats, challenge, nonce):
+def claim(ip, address, sats, challenge, nonce, trusted=False):
     if not isinstance(address, str) or not (10 <= len(address) <= 100):
         raise ValueError("enter a signet address")
     address = address.strip()
@@ -126,7 +130,7 @@ def claim(ip, address, sats, challenge, nonce):
         raise ValueError("bad amount")
     if not MIN_SATS <= sats <= MAX_SATS:
         raise ValueError(f"amount must be between {MIN_SATS:,} and {MAX_SATS:,} sats")
-    cid = check_pow(challenge, nonce)
+    cid = None if trusted else check_pow(challenge, nonce)
 
     info = rpc("validateaddress", address)
     if not info.get("isvalid"):
@@ -136,11 +140,12 @@ def claim(ip, address, sats, challenge, nonce):
     with db_lock:
         conn = db()
         try:
-            if conn.execute("SELECT 1 FROM used_challenges WHERE id=?", (cid,)).fetchone():
-                raise ValueError("challenge already used, try again")
-            conn.execute("INSERT INTO used_challenges VALUES (?,?)", (cid, now))
-            conn.execute("DELETE FROM used_challenges WHERE ts<?", (now - 2 * CHALLENGE_TTL,))
-            conn.commit()
+            if cid is not None:
+                if conn.execute("SELECT 1 FROM used_challenges WHERE id=?", (cid,)).fetchone():
+                    raise ValueError("challenge already used, try again")
+                conn.execute("INSERT INTO used_challenges VALUES (?,?)", (cid, now))
+                conn.execute("DELETE FROM used_challenges WHERE ts<?", (now - 2 * CHALLENGE_TTL,))
+                conn.commit()
             for col, val, what in (("ip", ip, "your IP"), ("address", address, "this address")):
                 row = conn.execute(f"SELECT MAX(ts) FROM claims WHERE {col}=?", (val,)).fetchone()
                 if row[0] and now - row[0] < COOLDOWN:
@@ -150,15 +155,31 @@ def claim(ip, address, sats, challenge, nonce):
                                  (ip, now - 86400)).fetchone()[0]
             if spent + sats > DAILY_CAP:
                 raise ValueError(f"daily limit reached ({DAILY_CAP / 1e8:g} sBTC per 24h)")
+            rowid = conn.execute("INSERT INTO claims VALUES (?,?,?,?,NULL)",
+                                 (now, ip, address, sats)).lastrowid
+            conn.commit()  # reservation: parallel claims see it before sendtoaddress
         finally:
             conn.close()
 
-    with send_lock:
-        txid = rpc("sendtoaddress", address, f"{sats / 1e8:.8f}", "faucet")
+    try:
+        with send_lock:
+            txid = rpc("sendtoaddress", address, f"{sats / 1e8:.8f}", "faucet")
+    except RPCError:
+        # Node explicitly rejected the send: release the reservation.
+        with db_lock:
+            conn = db()
+            conn.execute("DELETE FROM claims WHERE rowid=?", (rowid,))
+            conn.commit()
+            conn.close()
+        raise
+    except Exception as e:
+        # Non-RPCError (e.g. timeout): keep the row because the tx may have been sent.
+        print(f"claim rowid={rowid} ip={ip} left pending (txid=NULL) after {type(e).__name__}: {e}", flush=True)
+        raise
 
     with db_lock:
         conn = db()
-        conn.execute("INSERT INTO claims VALUES (?,?,?,?,?)", (now, ip, address, sats, txid))
+        conn.execute("UPDATE claims SET txid=? WHERE rowid=?", (txid, rowid))
         conn.commit()
         conn.close()
     return txid
@@ -175,7 +196,7 @@ def info():
     net = rpc("getnetworkinfo")
     with db_lock:
         conn = db()
-        rows = conn.execute("SELECT ts, address, sats, txid FROM claims ORDER BY ts DESC LIMIT 12").fetchall()
+        rows = conn.execute("SELECT ts, address, sats, txid FROM claims WHERE txid IS NOT NULL ORDER BY ts DESC LIMIT 12").fetchall()
         day = conn.execute("SELECT COUNT(*), COALESCE(SUM(sats),0) FROM claims WHERE ts>?",
                            (int(time.time()) - 86400,)).fetchone()
         conn.close()
@@ -251,8 +272,12 @@ class Handler(BaseHTTPRequestHandler):
             if n <= 0 or n > 4096:
                 raise ValueError("bad request")
             req = json.loads(self.rfile.read(n))
+            if not isinstance(req, dict):
+                raise ValueError("bad request")
+            tok = self.headers.get("X-Faucet-Token", "").encode()
+            trusted = bool(MCP_TOKEN) and hmac.compare_digest(tok, MCP_TOKEN)
             txid = claim(self.client_ip(), req.get("address"), req.get("sats", DEFAULT_SATS),
-                         req.get("challenge", ""), req.get("nonce", ""))
+                         req.get("challenge", ""), req.get("nonce", ""), trusted)
             self.send(200, {"txid": txid})
         except ValueError as e:
             self.send(400, {"error": str(e)})
