@@ -107,7 +107,8 @@ Everything runs on one small Ubuntu host behind nginx with a wildcard Let's Encr
 | `faucet/` | `/opt/p2mr-faucet` |
 | `feed/` | `/opt/p2mr-feed` |
 | `signer/p2mr-signet-sign` | `/usr/local/bin` (cron: `/etc/cron.d/p2mr-signet-signer`) |
-| `deploy/nginx/shrincsnet.conf` | `/etc/nginx/sites-available/mempool` (the one enabled site) |
+| `deploy/nginx/nginx.conf` | `/etc/nginx/nginx.conf` |
+| `deploy/nginx/shrincsnet.conf` | `/etc/nginx/sites-available/mempool` (the one enabled site; needs `/var/cache/nginx/chips` owned by `www-data`) |
 | `deploy/nginx/shrincsnet-tls.conf` | `/etc/nginx/snippets` |
 | `deploy/nginx/streams-shrincsnet.conf` | `/etc/nginx/streams-shrincsnet.conf` (Electrum TLS on :50002, included from `nginx.conf`) |
 | `deploy/systemd/` | `/etc/systemd/system` |
@@ -133,3 +134,5 @@ No credentials are in this repository. The services read them at runtime:
 - **Faucet**: `RPC_PASSWORD` and `HMAC_SECRET` from `/etc/p2mr-faucet/faucet.env` (template only here).
 - **Block signer**: the signing key lives in bitcoind's `signer` wallet and never leaves the node.
 - **mempool backend config** is not included; see the mempool repo's `mempool-config.sample.json`.
+  Besides the defaults this host sets `MEMPOOL.BACKEND: "electrum"` (electrs at `127.0.0.1:60601`) and
+  `MEMPOOL.MAX_BUFFERED_AMOUNT: 2000000`.
