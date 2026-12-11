@@ -33,7 +33,7 @@ addnode=shrincsnet.com:38333
 | Homepage | https://shrincsnet.com | overview, downloads, live P2MR transactions |
 | Explorer | https://mempool.shrincsnet.com | mempool; decodes P2MR witnesses and script trees |
 | REST API | https://mempool.shrincsnet.com/api | Esplora/mempool compatible |
-| Electrum | ssl://electrs.shrincsnet.com:50002 | electrs 0.12, TLS, protocol 1.4 |
+| Electrum | ssl://electrs.shrincsnet.com:50002 | mempool/electrs (full index), TLS, protocol 1.4 |
 | Electrum WSS | wss://shrincsnet.com/electrum-websocket | same server over WebSocket, for browsers; one JSON-RPC message per text frame, newline optional; max 32 connections per IP |
 | P2P | shrincsnet.com:38333 | seed node |
 | Faucet | https://faucet.shrincsnet.com | web UI and JSON API, proof-of-work gated |

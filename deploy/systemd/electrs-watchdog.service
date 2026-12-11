@@ -1,8 +1,9 @@
 [Unit]
-Description=Restart electrs if it stops answering or indexing
-After=electrs.service
+Description=Restart mempool-electrs if it stops making progress or indexing
+After=mempool-electrs.service
 
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/electrs-watchdog
 TimeoutStartSec=120
+StateDirectory=electrs-watchdog

@@ -1,18 +1,69 @@
 #!/usr/bin/python3 -I
-"""Restart electrs if it stops answering Electrum RPC or stops indexing.
+"""Restart electrs if it stops making progress or stops indexing.
 
-electrs 0.12.1 here has hung with its main loop stuck in a TCP send (2026-12-10):
-it then answers nobody and indexes nothing, and ignores SIGTERM. Run from
-electrs-watchdog.timer. Quiet when healthy; logs to the journal on failure.
-Env: ELECTRS_ADDR (127.0.0.1:60601), TIP_URL, MAX_LAG (5), GRACE_S (120), DRY_RUN.
+The server is mempool/electrs (mempool-electrs.service) since 2026-12-11.
+The romanz electrs 0.12.1 it replaced served one request at a time, and fetches whole blocks from
+bitcoind to answer history and UTXO lookups. A busy address (hundreds of txs
+in a few large blocks) takes 30-90 s, during which nobody else is answered.
+That is slow, not hung: killing it then only throws away its progress
+(2026-12-11: 65 needless restarts in 7 hours). So a missing Electrum reply
+alone is not enough. The metrics endpoint runs on its own thread and keeps
+answering. electrs is restarted only if its completed-request counters have
+not moved for STALL_S seconds, or the metrics endpoint is down too.
+Run from electrs-watchdog.timer. Quiet when healthy; logs to the journal.
+Env: ELECTRS_ADDR (127.0.0.1:50011), ELECTRS_UNIT (mempool-electrs), METRICS_URL,
+PROGRESS_METRICS (comma-separated counter names), TIP_URL, MAX_LAG (5), GRACE_S (120),
+STALL_S (300), STATE_FILE, DRY_RUN.
 """
 import json, os, socket, subprocess, sys, time, urllib.request
 
-HOST, PORT = os.environ.get("ELECTRS_ADDR", "127.0.0.1:60601").rsplit(":", 1)
+HOST, PORT = os.environ.get("ELECTRS_ADDR", "127.0.0.1:50011").rsplit(":", 1)
 TIP_URL = os.environ.get("TIP_URL", "http://127.0.0.1:8999/api/v1/blocks/tip/height")
 MAX_LAG = int(os.environ.get("MAX_LAG", "5"))
 GRACE_S = int(os.environ.get("GRACE_S", "120"))
 DRY_RUN = os.environ.get("DRY_RUN") == "1"
+UNIT = os.environ.get("ELECTRS_UNIT", "mempool-electrs")
+METRICS_URL = os.environ.get("METRICS_URL", "http://127.0.0.1:54224/metrics")
+PROGRESS_METRICS = tuple(os.environ.get(
+    "PROGRESS_METRICS",
+    "electrum_rpc_count,electrs_rest_api_count,index_duration_count,mempool_delta_count",
+).split(","))
+STALL_S = int(os.environ.get("STALL_S", "300"))
+STATE_FILE = os.environ.get("STATE_FILE", "/var/lib/electrs-watchdog/progress.json")
+
+def progress_counter():
+    """Sum of the PROGRESS_METRICS counters, or None if metrics are unreachable."""
+    try:
+        with urllib.request.urlopen(METRICS_URL, timeout=5) as r:
+            text = r.read().decode()
+    except Exception:
+        return None
+    total = 0.0
+    for line in text.splitlines():
+        if line.startswith(PROGRESS_METRICS):
+            total += float(line.rsplit(" ", 1)[1])
+    return total
+
+def stalled_for(counter):
+    """Seconds the counter has not moved, remembering it across timer runs."""
+    now, pid = time.time(), main_pid()
+    try:
+        with open(STATE_FILE) as f:
+            last = json.load(f)
+    except Exception:
+        last = {}
+    if last.get("pid") != pid or last.get("counter") != counter:
+        last = {"pid": pid, "counter": counter, "since": now}
+        try:
+            with open(STATE_FILE, "w") as f:
+                json.dump(last, f)
+        except OSError:
+            pass
+    return now - last["since"]
+
+def main_pid():
+    return subprocess.run(["systemctl", "show", "-p", "MainPID", "--value", UNIT],
+                          capture_output=True, text=True).stdout.strip()
 
 def electrs_tip(timeout=10):
     with socket.create_connection((HOST, int(PORT)), timeout) as s:
@@ -28,7 +79,7 @@ def node_tip():
         return None  # mempool backend down: skip the lag check
 
 def seconds_since_start():
-    out = subprocess.run(["systemctl", "show", "-p", "ActiveEnterTimestampMonotonic", "--value", "electrs"],
+    out = subprocess.run(["systemctl", "show", "-p", "ActiveEnterTimestampMonotonic", "--value", UNIT],
                          capture_output=True, text=True).stdout.strip()
     started_us = int(out or 0)
     return time.clock_gettime(time.CLOCK_MONOTONIC) - started_us / 1e6 if started_us else 1e9
@@ -38,9 +89,9 @@ def restart(reason):
     print(f"electrs unhealthy: {reason}; restarting{suffix}", flush=True)
     if DRY_RUN:
         return 1
-    subprocess.run(["systemctl", "kill", "-s", "SIGKILL", "electrs"])  # hung process ignores SIGTERM
-    time.sleep(2)
-    subprocess.run(["systemctl", "restart", "electrs"], check=True)
+    # SIGTERM first so RocksDB shuts down cleanly; systemd escalates to SIGKILL after the
+    # unit's TimeoutStopSec. --no-block keeps this oneshot within its own start timeout.
+    subprocess.run(["systemctl", "restart", "--no-block", UNIT], check=True)
     return 1
 
 def main():
@@ -53,7 +104,16 @@ def main():
         except Exception as e:
             err = e; time.sleep(5)
     if tip is None:
-        return restart(f"no Electrum reply twice ({type(err).__name__}: {err})")
+        counter = progress_counter()
+        if counter is None:
+            return restart(f"no Electrum reply twice ({type(err).__name__}: {err}) and no metrics")
+        stalled = stalled_for(counter)
+        if stalled >= STALL_S:
+            return restart(f"no Electrum reply and no completed request for {stalled:.0f} s")
+        return 0  # busy with slow requests, still making progress
+    counter = progress_counter()
+    if counter is not None:
+        stalled_for(counter)  # answering: record progress
     node = node_tip()
     if node is not None and node - tip > MAX_LAG:
         time.sleep(15)  # a block may just be indexing: re-check once

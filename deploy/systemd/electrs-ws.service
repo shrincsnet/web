@@ -1,13 +1,13 @@
 [Unit]
 Description=Electrum-over-WebSocket bridge (websocat -> electrs), served by nginx at /electrum-websocket
 Documentation=https://github.com/vi/websocat
-After=network.target electrs.service
-Wants=electrs.service
+After=network.target mempool-electrs.service
+Wants=mempool-electrs.service
 
 [Service]
 # -t: text frames; line mode is automatic, so one JSON-RPC message per frame in each direction.
 # -B 8 MiB: max line (default 64 KiB splits large replies such as blockchain.block.headers).
-ExecStart=/usr/local/bin/websocat -t -E -B 8388608 --max-ws-frame-length 16777216 --conncap 500 --ping-interval 30 --ping-timeout 120 l-ws:127.0.0.1:50050 tcp:127.0.0.1:60601
+ExecStart=/usr/local/bin/websocat -t -E -B 8388608 --max-ws-frame-length 16777216 --conncap 500 --ping-interval 30 --ping-timeout 120 l-ws:127.0.0.1:50050 tcp:127.0.0.1:50011
 Restart=always
 RestartSec=5
 DynamicUser=yes
