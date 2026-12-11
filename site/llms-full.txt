@@ -246,6 +246,13 @@ curl https://mempool.shrincsnet.com/api/v1/p2mr/tripwire
 curl https://shrincsnet.com/api/p2mr/recent
 ```
 
+**Caching and rate limits.** Address endpoints (`/api/address/...` and `/api/v1/address/...`, on the explorer and on wallet.shrincsnet.com) are cached for 10 seconds:
+- A new transaction can take up to 10 s to show in an address's history, balance or UTXOs. Polling one address more often than every 10 s returns the same answer.
+- On the explorer, the `X-Cache-Status` response header says `HIT` or `MISS`.
+- To follow a transaction you just broadcast, query `/api/tx/<txid>` or `/api/tx/<txid>/status`, which are not cached.
+- Address requests are limited to 2 per second per IP (bursts of 15) and 20 per second in total. Other API paths are limited to 10 per second per IP. Over a limit you get HTTP 429.
+- MCP tools read the explorer backend directly and are not cached.
+
 ## Faucet API
 
 1. Get a challenge.

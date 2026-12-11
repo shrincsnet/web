@@ -24,7 +24,7 @@ Key facts:
 ## Services
 
 - [Homepage](https://shrincsnet.com): overview, downloads, live P2MR transactions.
-- [Explorer](https://mempool.shrincsnet.com): mempool instance that decodes P2MR witnesses and script trees. REST API at `https://mempool.shrincsnet.com/api` (Esplora/mempool compatible).
+- [Explorer](https://mempool.shrincsnet.com): mempool instance that decodes P2MR witnesses and script trees. REST API at `https://mempool.shrincsnet.com/api` (Esplora/mempool compatible). Address endpoints are cached for 10 s, so poll an address at most every 10 s. Transaction lookups are not cached. Rate-limited per IP (HTTP 429).
 - [Faucet](https://faucet.shrincsnet.com): web UI and JSON API, proof-of-work gated, rate-limited per IP.
 - [Web wallet](https://wallet.shrincsnet.com): browser P2MR wallet (SHRINCS + P-521) built from bdk-dev compiled to WebAssembly.
 - Electrum: `ssl://electrs.shrincsnet.com:50002` (mempool/electrs, protocol 1.4).
