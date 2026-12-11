@@ -244,7 +244,7 @@
         <td class="d"><code>mr()</code> descriptors with SHRINCS, P-521 and secp256k1 hybrid keys (<code>hybrid(S,P,X)</code>, <code>p521(P,X)</code>), P2MR fields in PSBT (on miniscript 12.3.8)</td></tr>
       <tr><td class="m"><a href="https://github.com/shrincsnet/bdk-dev">bdk-dev</a></td>
         <td class="m"><a href="https://github.com/shrincsnet/bdk-dev/tree/feat/p2mr">feat/p2mr</a></td>
-        <td class="d">Wallet support: receive to and spend from P2MR; <code>bdk_shrincs</code> and <code>bdk_p521</code> signers, secp256k1 hybrid signing; a signet example</td></tr>
+        <td class="d">Wallet support: receive to and spend from P2MR; <code>bdk_shrincs</code> (follows the <a href="https://github.com/bitcoin/bips/pull/2407">SHRINCS BIP</a> draft 0.2.0) and <code>bdk_p521</code> signers, secp256k1 hybrid signing; a signet example</td></tr>
       <tr><td class="m"><a href="https://github.com/shrincsnet/mempool">mempool</a></td>
         <td class="m"><a href="https://github.com/shrincsnet/mempool/tree/26-12-08-p2mr-shrincs-p521">26-12-08-p2mr-shrincs-p521</a></td>
         <td class="d">The explorer, mempool v3.3.2 plus P2MR: outputs, spends, script trees, every key type and signature part, the Tripwire API</td></tr>
@@ -322,7 +322,8 @@ addnode=shrincsnet.com:38333</pre>
   <section id="wallet">
     <h2>Wallet (BDK)</h2>
     <p>The <a href="https://github.com/shrincsnet/bdk-dev/tree/feat/p2mr"><code>feat/p2mr</code></a> branch of bdk-dev signs P2MR spends through either
-      leaf version. Its <a href="https://github.com/shrincsnet/bdk-dev/blob/feat/p2mr/examples/p2mr_signet.rs">p2mr_signet example</a> makes a SHRINCS key
+      leaf version. Its SHRINCS signer, <code>bdk_shrincs</code>, follows the <a href="https://github.com/bitcoin/bips/pull/2407">SHRINCS BIP</a> draft 0.2.0 and reproduces the BIP's
+      test vectors byte for byte. The web wallet and the MCP server are built from it. Its <a href="https://github.com/shrincsnet/bdk-dev/blob/feat/p2mr/examples/p2mr_signet.rs">p2mr_signet example</a> makes a SHRINCS key
       and a P-521 key, prints a two-leaf <code>mr()</code> address, and spends from it via this network's Electrum server:</p>
 <pre>git clone -b feat/p2mr https://github.com/shrincsnet/bdk-dev
 cd bdk-dev
