@@ -9,8 +9,8 @@ description = "P2MR / SHRINCS / P-521 wallet core for the SHRINCSnet browser wal
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-# shrincsnet/bdk-dev, branch feat/p2mr, commit 88a2202
-bdk_wallet = { git = "https://github.com/shrincsnet/bdk-dev", rev = "88a2202a", default-features = true }
+# shrincsnet/bdk-dev, branch feat/p2mr, commit 6c7e049 (SHRINCS BIP 0.2.0, bdk-dev#14)
+bdk_wallet = { git = "https://github.com/shrincsnet/bdk-dev", rev = "6c7e049a", default-features = true }
 wasm-bindgen = "0.2"
 js-sys = "0.3"
 serde = { version = "1", features = ["derive"] }
