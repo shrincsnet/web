@@ -88,6 +88,13 @@ cd mcp && npm ci
 LLMS_FULL=../site/llms-full.txt RPC_PASS=... node server.mjs   # listens on 127.0.0.1:8090
 ```
 
+Usage metrics: `curl 127.0.0.1:8090/metrics` on the host gives calls, errors, total time and response bytes
+per tool, in Prometheus text format. Each call is also logged as one line to the journal
+(`tool=… ms=… ok=… bytes=…`). Arguments are never logged, since wallet secrets pass through the tools.
+The endpoint answers only local, unproxied requests, and nginx returns 404 for `/metrics`.
+`faucet_claim` uses the faucet's localhost token (`/etc/p2mr-faucet/mcptoken`) when it is
+provisioned, and otherwise solves the faucet's proof of work itself.
+
 **Faucet.** Copy `deploy/config/faucet.env.example` to `/etc/p2mr-faucet/faucet.env`, fill in
 `RPC_PASSWORD` and `HMAC_SECRET` (`openssl rand -hex 32`), then start `p2mr-faucet.service`.
 
