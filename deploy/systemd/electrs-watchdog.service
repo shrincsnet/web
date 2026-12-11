@@ -6,3 +6,4 @@ After=electrs.service
 Type=oneshot
 ExecStart=/usr/local/sbin/electrs-watchdog
 TimeoutStartSec=120
+StateDirectory=electrs-watchdog

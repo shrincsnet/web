@@ -1,10 +1,17 @@
 #!/usr/bin/python3 -I
-"""Restart electrs if it stops answering Electrum RPC or stops indexing.
+"""Restart electrs if it stops making progress or stops indexing.
 
-electrs 0.12.1 here has hung with its main loop stuck in a TCP send (2026-12-10):
-it then answers nobody and indexes nothing, and ignores SIGTERM. Run from
-electrs-watchdog.timer. Quiet when healthy; logs to the journal on failure.
-Env: ELECTRS_ADDR (127.0.0.1:60601), TIP_URL, MAX_LAG (5), GRACE_S (120), DRY_RUN.
+electrs 0.12.1 serves one request at a time, and fetches whole blocks from
+bitcoind to answer history and UTXO lookups. A busy address (hundreds of txs
+in a few large blocks) takes 30-90 s, during which nobody else is answered.
+That is slow, not hung: killing it then only throws away its progress
+(2026-12-11: 65 needless restarts in 7 hours). So a missing Electrum reply
+alone is not enough. The metrics endpoint runs on its own thread and keeps
+answering. electrs is restarted only if its completed-request counters have
+not moved for STALL_S seconds, or the metrics endpoint is down too.
+Run from electrs-watchdog.timer. Quiet when healthy; logs to the journal.
+Env: ELECTRS_ADDR (127.0.0.1:60601), METRICS_URL, TIP_URL, MAX_LAG (5),
+GRACE_S (120), STALL_S (300), STATE_FILE, DRY_RUN.
 """
 import json, os, socket, subprocess, sys, time, urllib.request
 
@@ -13,6 +20,43 @@ TIP_URL = os.environ.get("TIP_URL", "http://127.0.0.1:8999/api/v1/blocks/tip/hei
 MAX_LAG = int(os.environ.get("MAX_LAG", "5"))
 GRACE_S = int(os.environ.get("GRACE_S", "120"))
 DRY_RUN = os.environ.get("DRY_RUN") == "1"
+METRICS_URL = os.environ.get("METRICS_URL", "http://127.0.0.1:34224/metrics")
+STALL_S = int(os.environ.get("STALL_S", "300"))
+STATE_FILE = os.environ.get("STATE_FILE", "/var/lib/electrs-watchdog/progress.json")
+
+def progress_counter():
+    """Completed RPCs plus server-loop iterations, or None if metrics are unreachable."""
+    try:
+        with urllib.request.urlopen(METRICS_URL, timeout=5) as r:
+            text = r.read().decode()
+    except Exception:
+        return None
+    total = 0.0
+    for line in text.splitlines():
+        if line.startswith(("electrs_rpc_duration_count", "electrs_server_loop_duration_count")):
+            total += float(line.rsplit(" ", 1)[1])
+    return total
+
+def stalled_for(counter):
+    """Seconds the counter has not moved, remembering it across timer runs."""
+    now, pid = time.time(), main_pid()
+    try:
+        with open(STATE_FILE) as f:
+            last = json.load(f)
+    except Exception:
+        last = {}
+    if last.get("pid") != pid or last.get("counter") != counter:
+        last = {"pid": pid, "counter": counter, "since": now}
+        try:
+            with open(STATE_FILE, "w") as f:
+                json.dump(last, f)
+        except OSError:
+            pass
+    return now - last["since"]
+
+def main_pid():
+    return subprocess.run(["systemctl", "show", "-p", "MainPID", "--value", "electrs"],
+                          capture_output=True, text=True).stdout.strip()
 
 def electrs_tip(timeout=10):
     with socket.create_connection((HOST, int(PORT)), timeout) as s:
@@ -53,7 +97,16 @@ def main():
         except Exception as e:
             err = e; time.sleep(5)
     if tip is None:
-        return restart(f"no Electrum reply twice ({type(err).__name__}: {err})")
+        counter = progress_counter()
+        if counter is None:
+            return restart(f"no Electrum reply twice ({type(err).__name__}: {err}) and no metrics")
+        stalled = stalled_for(counter)
+        if stalled >= STALL_S:
+            return restart(f"no Electrum reply and no completed request for {stalled:.0f} s")
+        return 0  # busy with slow requests, still making progress
+    counter = progress_counter()
+    if counter is not None:
+        stalled_for(counter)  # answering: record progress
     node = node_tip()
     if node is not None and node - tip > MAX_LAG:
         time.sleep(15)  # a block may just be indexing: re-check once
