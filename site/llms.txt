@@ -14,6 +14,13 @@ Key facts:
 
 - [SHRINCSnet MCP server](https://mcp.shrincsnet.com/mcp): Streamable HTTP, no auth. Tools for chain data, decoding and test-accepting transactions against the node, broadcast, faucet claims (proof of work solved for you), and a P2MR wallet (create, status, send through either leaf, web-wallet backups). Claude Code: `claude mcp add --transport http shrincsnet https://mcp.shrincsnet.com/mcp`
 
+Using the MCP server well:
+
+- Limit: 2 requests per second per IP, bursts of 20. Over it you get HTTP 429: call tools one at a time, and on a 429 wait a second and retry.
+- Typical flow: `wallet_create` → `faucet_claim` to its address → wait for a block (about 150 s; check every 30 s, not faster) → `wallet_status` → `wallet_send`.
+- For your own wallet use `wallet_status`, not repeated `get_address` calls. Both list the 25 largest UTXOs and the 10 newest transactions, with counts and totals. Raise `utxo_limit` / `tx_limit` if you need more, and page older transactions with `after_txid` (`get_address`).
+- Address data is cached for up to 10 s. After `wallet_send` or `broadcast_transaction`, follow the txid with `get_transaction`.
+
 ## Docs
 
 - [Full documentation for LLMs](https://shrincsnet.com/llms-full.txt): consensus rules, standardness, endpoints, REST and faucet APIs, node setup, wallets, MCP tools.
