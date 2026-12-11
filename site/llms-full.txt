@@ -52,6 +52,7 @@ Everything is on https://github.com/shrincsnet (all repositories: https://github
 | [mempool](https://github.com/shrincsnet/mempool/tree/26-12-08-p2mr-shrincs-p521) | `26-12-08-p2mr-shrincs-p521` | The explorer: mempool v3.3.2 plus P2MR outputs, spends, script trees, every key type and signature part, the Tripwire API |
 
 Specification: https://github.com/shrincsnet/bitcoin-dev/blob/26-12-08-p2mr-shrincs-p521/doc/p2mr-pqc.md
+SHRINCS: https://github.com/bitcoin/bips/pull/2407 (BIP draft 0.2.0)
 Design: https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338
 
 ## Consensus rules
@@ -89,6 +90,7 @@ Other rules:
 
 SHRINCS signatures:
 
+- The scheme is the SHRINCS BIP draft 0.2.0 (https://github.com/bitcoin/bips/pull/2407); verification is unchanged from the earlier draft the node was first built on. Keys need an FXMSS tree of depth 1 or more: key generation and signing reject depth 0.
 - Stateful signatures use a one-time counter. They are 548 bytes for counter 0 and grow with the counter's depth in the tree: up to about 1,563 bytes at depth 64 in an unbalanced tree, and up to 4,619 bytes in larger structures.
 - Stateless signatures are 5,777 bytes.
 - **A stateful counter must never be used twice for the same key**: two signatures from one one-time key leak the secret key.
