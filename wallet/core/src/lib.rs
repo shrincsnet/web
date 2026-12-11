@@ -134,6 +134,11 @@ impl Keys {
             .try_into()
             .map_err(|_| err("structure must be 2 bytes"))?;
         let structure = Structure::from_bytes(structure_bytes).map_err(err)?;
+        // The SHRINCS BIP (0.2.0, bitcoin/bips#2407) rejects a depth-zero tree in key generation
+        // and signing.
+        if structure_bytes[1] == 0 {
+            return Err(err("invalid FXMSS tree structure: depth must be at least 1"));
+        }
         let (shrincs_sk, shrincs_pk) = shrincs::scheme::keygen(&seed, structure).map_err(err)?;
         let p521_sk = p521::SecretKey::from_slice(&unhex(&s.p521_secret)?).map_err(err)?;
         let secp256k1 = match (kind.has_secp256k1(), &s.secp256k1_secret) {
@@ -172,8 +177,8 @@ impl Keys {
 /// Makes the secrets of a new wallet from fresh randomness supplied by the page
 /// (`crypto.getRandomValues`): 48 bytes for the SHRINCS seed, 64 bytes or more for the P-521
 /// key and, for the `*_secp256k1` kinds only, 32 bytes for the secp256k1 secret key.
-/// `depth` is the depth of the unbalanced SHRINCS tree, so the key has `depth + 1` stateful
-/// signatures before it falls back to stateless ones.
+/// `depth` is the depth of the unbalanced SHRINCS tree, at least 1, so the key has `depth + 1`
+/// stateful signatures before it falls back to stateless ones.
 ///
 /// `secp256k1_seed` is optional so that callers of the four-argument form keep working; it is
 /// required for the `*_secp256k1` kinds and ignored for the others.
