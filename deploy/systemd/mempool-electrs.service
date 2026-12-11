@@ -1,0 +1,42 @@
+[Unit]
+Description=mempool/electrs, full-index Electrum and Esplora server (P2MR signet)
+Documentation=https://github.com/mempool/electrs
+After=bitcoind.service
+Wants=bitcoind.service
+
+# Unlike romanz electrs (electrs.service), this keeps every transaction in its own
+# database, so history and UTXO lookups never refetch blocks from bitcoind.
+# RPC credentials ("user:password") are read from /etc/mempool-electrs/signet/.cookie
+# (root:mempool-electrs, 0640), so they never appear on the command line.
+# Blocks are imported over JSON-RPC: bitcoind's blk*.dat files are XOR-obfuscated.
+[Service]
+User=mempool-electrs
+Group=mempool-electrs
+StateDirectory=mempool-electrs
+ExecStart=/usr/local/bin/mempool-electrs \
+    --network signet \
+    --magic 984eae2d \
+    --daemon-dir /etc/mempool-electrs \
+    --daemon-rpc-addr 127.0.0.1:38332 \
+    --jsonrpc-import \
+    --db-dir /var/lib/mempool-electrs \
+    --electrum-rpc-addr 127.0.0.1:50011 \
+    --http-addr 127.0.0.1:3003 \
+    --monitoring-addr 127.0.0.1:54224 \
+    --utxos-limit 10000 \
+    --electrum-txs-limit 10000 \
+    -v
+Restart=on-failure
+RestartSec=30
+TimeoutStopSec=300
+LimitNOFILE=65536
+MemoryMax=1500M
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+IPAddressAllow=localhost
+IPAddressDeny=any
+
+[Install]
+WantedBy=multi-user.target
