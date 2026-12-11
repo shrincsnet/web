@@ -1,6 +1,0 @@
-network = "signet"
-daemon_rpc_addr = "127.0.0.1:38332"
-db_dir = "/var/lib/electrs"
-electrum_rpc_addr = "127.0.0.1:60601"
-log_filters = "INFO"
-index_lookup_limit = 1000

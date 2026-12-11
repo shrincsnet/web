@@ -27,7 +27,7 @@ Key facts:
 - [Explorer](https://mempool.shrincsnet.com): mempool instance that decodes P2MR witnesses and script trees. REST API at `https://mempool.shrincsnet.com/api` (Esplora/mempool compatible).
 - [Faucet](https://faucet.shrincsnet.com): web UI and JSON API, proof-of-work gated, rate-limited per IP.
 - [Web wallet](https://wallet.shrincsnet.com): browser P2MR wallet (SHRINCS + P-521) built from bdk-dev compiled to WebAssembly.
-- Electrum: `ssl://electrs.shrincsnet.com:50002` (electrs 0.12, protocol 1.4).
+- Electrum: `ssl://electrs.shrincsnet.com:50002` (mempool/electrs, protocol 1.4).
 - Electrum over WebSocket: `wss://shrincsnet.com/electrum-websocket` (same server, for browsers; one JSON-RPC message per text frame, max 32 connections per IP).
 
 ## Source

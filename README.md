@@ -18,8 +18,8 @@ P-521 is broken.
 | Faucet | https://faucet.shrincsnet.com | [`faucet/`](faucet) |
 | MCP server for agents | https://mcp.shrincsnet.com | [`mcp/`](mcp) |
 | Explorer + REST API | https://mempool.shrincsnet.com | [shrincsnet/mempool](https://github.com/shrincsnet/mempool/tree/26-12-08-p2mr-shrincs-p521) |
-| Electrum | `ssl://electrs.shrincsnet.com:50002` | upstream [electrs](https://github.com/romanz/electrs) 0.12.1 |
-| Electrum over WebSocket | `wss://shrincsnet.com/electrum-websocket` | same electrs, bridged by [websocat](https://github.com/vi/websocat) 1.14.2 (`deploy/systemd/electrs-ws.service`) |
+| Electrum | `ssl://electrs.shrincsnet.com:50002` | [mempool/electrs](https://github.com/mempool/electrs) (full index; `deploy/systemd/mempool-electrs.service`) |
+| Electrum over WebSocket | `wss://shrincsnet.com/electrum-websocket` | same mempool/electrs, bridged by [websocat](https://github.com/vi/websocat) 1.14.2 (`deploy/systemd/electrs-ws.service`) |
 | Seed node (P2P) | `shrincsnet.com:38333` | [shrincsnet/bitcoin-dev](https://github.com/shrincsnet/bitcoin-dev/tree/26-12-08-p2mr-shrincs-p521) |
 
 Related libraries: [shrincsnet/bdk-dev](https://github.com/shrincsnet/bdk-dev/tree/feat/p2mr)
@@ -55,7 +55,7 @@ faucet/    dependency-free Python faucet with hashcash proof of work and rate li
 feed/      polls bitcoind and writes the "recent P2MR transactions" JSON for the homepage
 signer/    cron-driven block signer/miner (one block per ~150 s)
 release/   builds portable bitcoind release archives and publishes them to /downloads
-deploy/    nginx, systemd units, sanitized node/electrs config, faucet env template
+deploy/    nginx, systemd units, sanitized node config, faucet env template
 ```
 
 ## Network parameters
@@ -119,8 +119,16 @@ The WebSocket bridge needs `websocat` at `/usr/local/bin/websocat`: the
 `websocat.aarch64-unknown-linux-musl` asset of [v1.14.2](https://github.com/vi/websocat/releases/tag/v1.14.2),
 sha256 `cdd6b0bee24c81c537cb9ef257b433625355e0bbe002235f8df1e70acbd2c1dd`.
 
-`electrs-watchdog` force-restarts electrs when it stops answering Electrum requests or falls more
-than 5 blocks behind the node. electrs 0.12.1 has hung here with its main loop blocked, ignoring SIGTERM.
+The Electrum and Esplora server is [mempool/electrs](https://github.com/mempool/electrs), cross-compiled
+for aarch64 (`cargo build --release --target aarch64-unknown-linux-gnu` in a `rust:1.88-bookworm` container with
+`g++-aarch64-linux-gnu`) and installed as `/usr/local/bin/mempool-electrs`. It listens on 127.0.0.1 only:
+Electrum 50011 (behind the TLS stream on :50002 and the WebSocket bridge), Esplora REST 3003, metrics 54224.
+The mempool backend uses it in Electrum mode (`ELECTRUM.PORT` 50011). Esplora mode would drop the backend's
+own address, tx and block routes, which MCP and the wallet use. It replaced romanz electrs 0.12.1 on
+2026-12-11. That server refetched whole blocks for every address lookup and served one request at a time.
+
+`electrs-watchdog` restarts mempool-electrs when it stops making progress (no Electrum reply and no
+completed request for 5 minutes) or falls more than 5 blocks behind the node.
 
 ## Secrets
 
@@ -128,7 +136,8 @@ No credentials are in this repository. The services read them at runtime:
 
 - **bitcoind RPC**: `rpcauth=` lines are removed from `deploy/config/bitcoin.conf`. Generate your
   own with `share/rpcauth/rpcauth.py` from the bitcoin source tree.
-- **electrs**: the `auth` line is removed from `deploy/config/electrs.toml`.
+- **mempool-electrs**: bitcoind RPC `user:password` in `/etc/mempool-electrs/signet/.cookie`
+  (`root:mempool-electrs`, 0640), read at runtime instead of passed on the command line.
 - **MCP server and feed**: RPC password via systemd `LoadCredential=rpcpass:...`.
 - **Faucet**: `RPC_PASSWORD` and `HMAC_SECRET` from `/etc/p2mr-faucet/faucet.env` (template only here).
 - **Block signer**: the signing key lives in bitcoind's `signer` wallet and never leaves the node.

@@ -4,7 +4,7 @@ Documentation=https://github.com/mempool/electrs
 After=bitcoind.service
 Wants=bitcoind.service
 
-# Unlike romanz electrs (electrs.service), this keeps every transaction in its own
+# Unlike romanz electrs, which it replaced on 2026-12-11, this keeps every transaction in its own
 # database, so history and UTXO lookups never refetch blocks from bitcoind.
 # RPC credentials ("user:password") are read from /etc/mempool-electrs/signet/.cookie
 # (root:mempool-electrs, 0640), so they never appear on the command line.

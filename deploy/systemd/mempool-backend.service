@@ -1,6 +1,6 @@
 [Unit]
 Description=mempool explorer backend (P2MR signet)
-After=network.target mariadb.service bitcoind.service electrs.service
+After=network.target mariadb.service bitcoind.service mempool-electrs.service
 Wants=mariadb.service
 
 [Service]
