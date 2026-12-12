@@ -1,9 +1,12 @@
 # SHRINCSnet: web services
 
 Source for the services behind [shrincsnet.com](https://shrincsnet.com), a custom Bitcoin
-signet running a prototype soft fork: Pay-to-Merkle-Root outputs (witness v2) with SHRINCS
-and P-521 Schnorr signature checks, plus a Tripwire that disables the ECC leaf version once
-P-521 is broken.
+signet running two post-quantum soft-fork proposals side by side: the
+[Delving Bitcoin design](https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338)
+(Pay-to-Merkle-Root outputs, witness v2, with SHRINCS and P-521 Schnorr leaf versions and a
+Tripwire that disables the ECC leaf version once P-521 is broken), from height 1, and
+[HashCover](https://hashcover.org/) (`OP_CHECKSHRINCS*` in tapscript, in Taproot and in P2MR
+leaves of version 0xc0), from height 1850.
 
 > Test coins only. The consensus code and the SHRINCS / P-521 code have not been reviewed.
 
@@ -20,7 +23,7 @@ P-521 is broken.
 | Explorer + REST API | https://mempool.shrincsnet.com | [shrincsnet/mempool](https://github.com/shrincsnet/mempool/tree/26-12-08-p2mr-shrincs-p521) |
 | Electrum | `ssl://electrs.shrincsnet.com:50002` | [mempool/electrs](https://github.com/mempool/electrs) (full index; `deploy/systemd/mempool-electrs.service`) |
 | Electrum over WebSocket | `wss://shrincsnet.com/electrum-websocket` | same mempool/electrs, bridged by [websocat](https://github.com/vi/websocat) 1.14.2 (`deploy/systemd/electrs-ws.service`) |
-| Seed node (P2P) | `shrincsnet.com:38333` | [shrincsnet/bitcoin-dev](https://github.com/shrincsnet/bitcoin-dev/tree/26-12-08-p2mr-shrincs-p521) |
+| Seed node (P2P) | `shrincsnet.com:38333` | [shrincsnet/bitcoin-dev](https://github.com/shrincsnet/bitcoin-dev/tree/hashcover) (branch `hashcover`, PR #2) |
 
 Related libraries: [shrincsnet/bdk-dev](https://github.com/shrincsnet/bdk-dev/tree/feat/p2mr)
 and [shrincsnet/rust-miniscript-dev](https://github.com/shrincsnet/rust-miniscript-dev/tree/p2mr).
@@ -69,6 +72,8 @@ testactivationheight=p2mr@1
 addnode=shrincsnet.com:38333
 ```
 
+HashCover's activation height (1850) is built into the node for this signet challenge.
+
 ## Building
 
 **Wallet core (WASM).** Used by both `wallet/web` and `mcp`. Output goes to `pkg/`, which is not committed.
@@ -87,6 +92,13 @@ cp -r ../web/pkg ../../mcp/pkg   # the MCP server loads the same build with init
 cd mcp && npm ci
 LLMS_FULL=../site/llms-full.txt RPC_PASS=... node server.mjs   # listens on 127.0.0.1:8090
 ```
+
+Usage metrics: `curl 127.0.0.1:8090/metrics` on the host gives calls, errors, total time and response bytes
+per tool, in Prometheus text format. Each call is also logged as one line to the journal
+(`tool=… ms=… ok=… bytes=…`). Arguments are never logged, since wallet secrets pass through the tools.
+The endpoint answers only local, unproxied requests, and nginx returns 404 for `/metrics`.
+`faucet_claim` uses the faucet's localhost token (`/etc/p2mr-faucet/mcptoken`) when it is
+provisioned, and otherwise solves the faucet's proof of work itself.
 
 **Faucet.** Copy `deploy/config/faucet.env.example` to `/etc/p2mr-faucet/faucet.env`, fill in
 `RPC_PASSWORD` and `HMAC_SECRET` (`openssl rand -hex 32`), then start `p2mr-faucet.service`.
