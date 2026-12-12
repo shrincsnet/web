@@ -203,11 +203,13 @@
     <div class="chain-key"><span>fill = block weight used</span><span><i></i>contains P2MR transactions</span><span>blocks every ~150 s</span></div>
     <h1>Bitcoin Post-Quantum Signet Test Network</h1>
     <p class="sub">Post Quantum Script Enabled</p>
-    <p>A custom signet running a prototype soft fork: Pay-to-Merkle-Root outputs (witness v2) with SHRINCS
-      and P-521 Schnorr signature checks, plus a Tripwire that disables the ECC leaf version once P-521 is broken.
+    <p>A custom signet running a prototype soft fork: Pay-to-Merkle-Root outputs (witness v2) with
+      <a href="https://github.com/bitcoin/bips/pull/2407">SHRINCS</a> and P-521 Schnorr signature checks, plus a Tripwire that disables the ECC leaf version once P-521 is broken.
       Use it to build, broadcast and inspect P2MR transactions against a live chain.</p>
     <p>The network follows a <a href="https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338">proposal
       that is still being worked out on Delving Bitcoin</a>, so expect the rules here to change as it does.</p>
+    <p>SHRINCS here is the scheme specified by the <a href="https://github.com/bitcoin/bips/pull/2407">SHRINCS BIP</a> (bitcoin/bips#2407, draft 0.2.0).
+      The node verifies, and the wallets sign, exactly as that BIP specifies.</p>
     <p>Test coins only. The consensus code has not been reviewed.</p>
     <div class="stat"><div>height <span id="tip">–</span></div><div>tripwire <span id="tw">–</span></div><div>peers <span id="peers">–</span></div><div>block interval <span>150 s</span></div><div>p2mr active from <span>1</span></div></div>
   </div>
@@ -244,7 +246,7 @@
         <td class="d"><code>mr()</code> descriptors with SHRINCS, P-521 and secp256k1 hybrid keys (<code>hybrid(S,P,X)</code>, <code>p521(P,X)</code>), P2MR fields in PSBT (on miniscript 12.3.8)</td></tr>
       <tr><td class="m"><a href="https://github.com/shrincsnet/bdk-dev">bdk-dev</a></td>
         <td class="m"><a href="https://github.com/shrincsnet/bdk-dev/tree/feat/p2mr">feat/p2mr</a></td>
-        <td class="d">Wallet support: receive to and spend from P2MR; <code>bdk_shrincs</code> and <code>bdk_p521</code> signers, secp256k1 hybrid signing; a signet example</td></tr>
+        <td class="d">Wallet support: receive to and spend from P2MR; <code>bdk_shrincs</code> (follows the <a href="https://github.com/bitcoin/bips/pull/2407">SHRINCS BIP</a> draft 0.2.0) and <code>bdk_p521</code> signers, secp256k1 hybrid signing; a signet example</td></tr>
       <tr><td class="m"><a href="https://github.com/shrincsnet/mempool">mempool</a></td>
         <td class="m"><a href="https://github.com/shrincsnet/mempool/tree/26-12-08-p2mr-shrincs-p521">26-12-08-p2mr-shrincs-p521</a></td>
         <td class="d">The explorer, mempool v3.3.2 plus P2MR: outputs, spends, script trees, every key type and signature part, the Tripwire API</td></tr>
@@ -322,7 +324,8 @@ addnode=shrincsnet.com:38333</pre>
   <section id="wallet">
     <h2>Wallet (BDK)</h2>
     <p>The <a href="https://github.com/shrincsnet/bdk-dev/tree/feat/p2mr"><code>feat/p2mr</code></a> branch of bdk-dev signs P2MR spends through either
-      leaf version. Its <a href="https://github.com/shrincsnet/bdk-dev/blob/feat/p2mr/examples/p2mr_signet.rs">p2mr_signet example</a> makes a SHRINCS key
+      leaf version. Its SHRINCS signer, <code>bdk_shrincs</code>, follows the <a href="https://github.com/bitcoin/bips/pull/2407">SHRINCS BIP</a> draft 0.2.0 and reproduces the BIP's
+      test vectors byte for byte. The web wallet and the MCP server are built from it. Its <a href="https://github.com/shrincsnet/bdk-dev/blob/feat/p2mr/examples/p2mr_signet.rs">p2mr_signet example</a> makes a SHRINCS key
       and a P-521 key, prints a two-leaf <code>mr()</code> address, and spends from it via this network's Electrum server:</p>
 <pre>git clone -b feat/p2mr https://github.com/shrincsnet/bdk-dev
 cd bdk-dev
@@ -402,7 +405,7 @@ def solve(challenge, bits):
     <h2>Consensus rules</h2>
     <p>In addition to the usual signet rules, active from height 1. Specification:
       <a href="https://github.com/shrincsnet/bitcoin-dev/blob/26-12-08-p2mr-shrincs-p521/doc/p2mr-pqc.md">doc/p2mr-pqc.md</a>.
-      Signature scheme: <a href="https://github.com/bitcoin/bips/pull/2407">SHRINCS BIP draft 0.2.0</a>.
+      SHRINCS specification: <a href="https://github.com/bitcoin/bips/pull/2407">SHRINCS BIP, draft 0.2.0</a> (bitcoin/bips#2407).
       Design: <a href="https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338">Design for a Bitcoin cryptography upgrade</a> (Delving Bitcoin).</p>
 
     <ol class="rules">
@@ -418,7 +421,8 @@ def solve(challenge, bits):
           <code>0x01</code> SHRINCS (49 bytes), <code>0x03</code> SHRINCS + P-521 hybrid (115 bytes) or <code>0x07</code>
           SHRINCS + P-521 + secp256k1 hybrid (147 bytes). Every signature of a hybrid must verify: they are concatenated weakest
           first (secp256k1, P-521, SHRINCS), and each signs the sighash followed by the signatures before it. The hash type byte is mandatory. <code>key_version</code> in the sighash is
-          the key type. Stack elements up to 6000 bytes. Other key types are unknown (succeed, non-standard).</p></li>
+          the key type. SHRINCS signatures are verified with <code>shrincs_verify</code> from the
+          <a href="https://github.com/bitcoin/bips/pull/2407">SHRINCS BIP</a>, with an empty context. Stack elements up to 6000 bytes. Other key types are unknown (succeed, non-standard).</p></li>
       <li><b>Leaf <code>0xc4</code>, ECC.</b>
         <p>BIP 342 with P-521 in place of secp256k1: 66-byte x-only keys, 132-byte Schnorr signatures (133 with an explicit
           hash type), BIP 340 adapted to P-521 with SHA-512 tagged hashes. Or a 98-byte P-521 + secp256k1 hybrid key
