@@ -103,6 +103,12 @@
   code.arch { color: var(--text); margin-left: 4px; }
   .w-repo { width: 210px; } .w-branch { width: 260px; } .w-svc { width: 130px; } .w-ep { width: 340px; }
   .w-plat { width: 270px; } .w-std { width: 55%; }
+  /* the two proposals side by side: a label column, then two equal columns */
+  table.cmp { table-layout: fixed; }
+  .w-cmp-label { width: 20%; } .w-cmp { width: 40%; }
+  table.cmp code { white-space: normal; overflow-wrap: anywhere; }
+  /* P2MR leaf map: version, proposal, rules */
+  .w-leafv { width: 150px; } .w-prop { width: 130px; }
   .sha { display: block; margin-top: 2px; font: .7rem/1.5 var(--mono); color: var(--muted); word-break: break-all; white-space: normal; }
 
   /* code blocks */
@@ -178,6 +184,14 @@
     tr:last-child { border-bottom: 0; padding-bottom: 0; }
     td { border: 0; padding: 0 0 2px; }
     td.m { white-space: normal; overflow-wrap: anywhere; padding-top: 4px; }
+    /* the proposals comparison loses its header row: name each proposal's value */
+    table.cmp { table-layout: auto; }
+    table.cmp td:first-child { font-weight: 600; padding-bottom: 4px; }
+    table.cmp td:nth-child(2)::before, table.cmp td:nth-child(3)::before {
+      display: inline-block; min-width: 76px; font: 600 .72rem var(--mono); color: var(--muted); }
+    table.cmp td:nth-child(2)::before { content: "Delving"; }
+    table.cmp td:nth-child(3)::before { content: "HashCover"; }
+    table.cmp td:nth-child(3) { padding-top: 4px; }
     colgroup { display: none; }
   }
 </style>
@@ -226,8 +240,8 @@
     <h2>Two proposals, one chain</h2>
     <p>SHRINCSnet runs both proposals at once. They are separate soft forks with separate activation heights; a node built from the
       <a href="https://github.com/shrincsnet/bitcoin-dev/tree/hashcover"><code>hashcover</code></a> branch enforces both.</p>
-    <table>
-      <colgroup><col class="w-std"><col><col></colgroup>
+    <table class="cmp">
+      <colgroup><col class="w-cmp-label"><col class="w-cmp"><col class="w-cmp"></colgroup>
       <tr><th></th><th>Delving Bitcoin design</th><th>HashCover</th></tr>
       <tr><td>Source</td>
         <td class="d"><a href="https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338">Design for a Bitcoin cryptography upgrade</a> (Delving Bitcoin)</td>
@@ -257,7 +271,7 @@
     <p>Both proposals use P2MR as witness v2 with the same output, Merkle tree and control block, so they share one output type and
       split the leaf versions:</p>
     <table>
-      <colgroup><col class="w-std"><col><col></colgroup>
+      <colgroup><col class="w-leafv"><col class="w-prop"><col></colgroup>
       <tr><th>P2MR leaf version</th><th>Proposal</th><th>Rules</th></tr>
       <tr><td><code>0xc0</code></td><td class="d"><span class="tag hc">HashCover</span></td><td class="d">BIP 342 tapscript with <code>OP_CHECKSHRINCS*</code>, at every depth (a one-leaf tree included); from height 1850</td></tr>
       <tr><td><code>0xc2</code></td><td class="d"><span class="tag pqc">Delving</span></td><td class="d">PQC leaf: SHRINCS and its hybrids</td></tr>
