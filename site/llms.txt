@@ -1,18 +1,20 @@
 # SHRINCSNET - Bitcoin Post-Quantum Signet Test Network
 
-> A custom Bitcoin signet running a prototype post-quantum soft fork: Pay-to-Merkle-Root outputs (P2MR, witness v2, `tb1z…` addresses) whose script leaves check SHRINCS (stateful hash-based, leaf version 0xc2, optionally hybrid with P-521 and secp256k1) or P-521 Schnorr (leaf version 0xc4, optionally hybrid with secp256k1) signatures, plus a Tripwire that disables the P-521 leaf version once P-521 is shown to be broken. Test coins only; the consensus code is unreviewed. It follows a proposal that is still being worked out ([Delving Bitcoin](https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338)), so expect the rules to change.
+> A custom Bitcoin signet running two post-quantum soft-fork proposals side by side on one chain. (1) The [Delving Bitcoin design](https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338), active from height 1: Pay-to-Merkle-Root outputs (P2MR, witness v2, `tb1z…` addresses) whose leaf version 0xc2 checks SHRINCS (stateful hash-based, optionally hybrid with P-521 and secp256k1) and leaf version 0xc4 checks P-521 Schnorr (optionally hybrid with secp256k1), plus a Tripwire that disables leaf 0xc4 once P-521 is shown to be broken. (2) [HashCover](https://hashcover.org/), active from height 1850: SHRINCS signature opcodes in BIP 342 tapscript (`OP_CHECKSHRINCS`, `OP_CHECKSHRINCSVERIFY`, `OP_CHECKSHRINCSADD`), usable in Taproot script paths (witness v1) and in P2MR leaves of version 0xc0, which run tapscript. Test coins only; the consensus code is unreviewed. Both proposals are still being worked out, so expect the rules to change.
 
 Key facts:
 
-- Network parameters (consensus-critical): `signetchallenge=512103e315631984f5d5cbe7e95fe0cf05e9807e90a951c63fa4c01935e59286fb612551ae`, `signetblocktime=150` (a block about every 150 s), `testactivationheight=p2mr@1`. Seed node `shrincsnet.com:38333`.
+- Network parameters (consensus-critical): `signetchallenge=512103e315631984f5d5cbe7e95fe0cf05e9807e90a951c63fa4c01935e59286fb612551ae`, `signetblocktime=150` (a block about every 150 s), `testactivationheight=p2mr@1`. HashCover activates at height 1850 (built into the node for this challenge). Seed node `shrincsnet.com:38333`.
+- How both proposals share P2MR (witness v2): leaf version 0xc0 is HashCover (tapscript with `OP_CHECKSHRINCS*`, from height 1850), 0xc2 is the Delving PQC leaf, 0xc4 the Delving ECC leaf (disabled by the Tripwire). One output can mix them. HashCover's opcodes also work in Taproot (witness v1) script paths.
+- HashCover signatures: bare 48-byte SHRINCS keys, BIP 342 sighash with `key_version` 0x03, SHRINCS context `"bitcoin/tapscript"`, optional hash type byte. SHRINCSnet relays them (witness items up to 5,778 bytes in tapscripts that contain `OP_CHECKSHRINCS*`).
 - P2MR output: `OP_2 <32-byte Merkle root>`, bech32m. There is no key path; every spend reveals a leaf script and a control block.
-- A wallet normally has two leaves: a PQC leaf (`pk_mr(shrincs(...))`, or `pk_mr(hybrid(shrincs,p521))`) and an ECC leaf (`pk_mr(p521(...))`). Descriptor: `mr({pk_mr(shrincs(<96 hex>)),pk_mr(p521(<132 hex>))})`.
+- A Delving-style wallet normally has two leaves: a PQC leaf (`pk_mr(shrincs(...))`, or `pk_mr(hybrid(shrincs,p521))`) and an ECC leaf (`pk_mr(p521(...))`). Descriptor: `mr({pk_mr(shrincs(<96 hex>)),pk_mr(p521(<132 hex>))})`.
 - SHRINCS is stateful: never sign twice with the same counter. Stateful signatures are 548–4,619 bytes; stateless ones are 5,777 bytes.
-- The node's built-in wallet can pay to P2MR addresses but cannot sign for them. Use the BDK branch, the web wallet, or the MCP server's wallet tools.
+- The node's built-in wallet can pay to P2MR addresses but cannot sign for them. Use the BDK branch, the web wallet, or the MCP server's wallet tools (Delving leaves). HashCover spends are signed with the node's test framework for now (see llms-full.txt).
 
 ## MCP server
 
-- [SHRINCSnet MCP server](https://mcp.shrincsnet.com/mcp): Streamable HTTP, no auth. Tools for chain data, decoding and test-accepting transactions against the node, broadcast, faucet claims (proof of work solved for you), and a P2MR wallet (create, status, send through either leaf, web-wallet backups). Claude Code: `claude mcp add --transport http shrincsnet https://mcp.shrincsnet.com/mcp`
+- [SHRINCSnet MCP server](https://mcp.shrincsnet.com/mcp): Streamable HTTP, no auth. Tools for chain data, decoding and test-accepting transactions against the node, broadcast, faucet claims (proof of work solved for you), a P2MR wallet (create, status, send through either Delving leaf, web-wallet backups), and HashCover-aware transaction summaries and deployment status. Claude Code: `claude mcp add --transport http shrincsnet https://mcp.shrincsnet.com/mcp`
 
 Using the MCP server well:
 
@@ -24,9 +26,10 @@ Using the MCP server well:
 ## Docs
 
 - [Full documentation for LLMs](https://shrincsnet.com/llms-full.txt): consensus rules, standardness, endpoints, REST and faucet APIs, node setup, wallets, MCP tools.
-- [P2MR / PQC specification](https://github.com/shrincsnet/bitcoin-dev/blob/26-12-08-p2mr-shrincs-p521/doc/p2mr-pqc.md): the soft fork as implemented.
+- [P2MR / PQC specification](https://github.com/shrincsnet/bitcoin-dev/blob/hashcover/doc/p2mr-pqc.md): both soft forks as implemented.
+- [HashCover](https://hashcover.org/), its [BIP draft bip-checkshrincs](https://github.com/bitcoin/bips/compare/master...bitcoin-hashcover:bips:p2mr-checkshrincs) and [reference implementation](https://github.com/bitcoin-hashcover/bitcoin/tree/p2mr-checkshrincs).
 - [SHRINCS BIP draft 0.2.0](https://github.com/bitcoin/bips/pull/2407): the signature scheme. The node, bdk-dev and the wallets follow it.
-- [Design for a Bitcoin cryptography upgrade](https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338): the design discussion on Delving Bitcoin.
+- [Design for a Bitcoin cryptography upgrade](https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338): the Delving Bitcoin design discussion.
 
 ## Services
 
@@ -39,7 +42,7 @@ Using the MCP server well:
 
 ## Source
 
-- [shrincsnet/bitcoin-dev, branch 26-12-08-p2mr-shrincs-p521](https://github.com/shrincsnet/bitcoin-dev/tree/26-12-08-p2mr-shrincs-p521): the node (Bitcoin Core v32.1 + P2MR consensus and policy, SHRINCS and P-521 verifiers, Tripwire).
+- [shrincsnet/bitcoin-dev, branch hashcover](https://github.com/shrincsnet/bitcoin-dev/tree/hashcover): the node (Bitcoin Core v32.1 + P2MR consensus and policy, SHRINCS and P-521 verifiers, Tripwire, HashCover).
 - [shrincsnet/rust-miniscript-dev, branch p2mr](https://github.com/shrincsnet/rust-miniscript-dev/tree/p2mr): `mr()` descriptors with SHRINCS, P-521 and secp256k1 hybrid keys, P2MR PSBT fields.
 - [shrincsnet/bdk-dev, branch feat/p2mr](https://github.com/shrincsnet/bdk-dev/tree/feat/p2mr): wallet support, SHRINCS, P-521 and secp256k1 hybrid signers, `p2mr_signet` example.
 - [shrincsnet/mempool, branch 26-12-08-p2mr-shrincs-p521](https://github.com/shrincsnet/mempool/tree/26-12-08-p2mr-shrincs-p521): the explorer (mempool v3.3.2 + P2MR decoding).

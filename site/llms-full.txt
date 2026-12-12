@@ -1,6 +1,6 @@
 # SHRINCSNET - Bitcoin Post-Quantum Signet Test Network
 
-> A custom Bitcoin signet running a prototype post-quantum soft fork: Pay-to-Merkle-Root outputs (P2MR, witness v2, `tb1z…` addresses) whose script leaves check SHRINCS (stateful hash-based, leaf version 0xc2) or P-521 Schnorr (leaf version 0xc4) signatures, plus a Tripwire that disables the P-521 leaf version once P-521 is shown to be broken. Use it to build, broadcast and inspect P2MR transactions against a live chain. Test coins only; the consensus code has not been reviewed. It follows a proposal that is still being worked out ([Delving Bitcoin](https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338)), so expect the rules to change.
+> A custom Bitcoin signet running two post-quantum soft-fork proposals side by side on one chain. (1) The [Delving Bitcoin design](https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338), active from height 1: Pay-to-Merkle-Root outputs (P2MR, witness v2, `tb1z…` addresses) whose leaf version 0xc2 checks SHRINCS (stateful hash-based, optionally hybrid with P-521 and secp256k1) and leaf version 0xc4 checks P-521 Schnorr (optionally hybrid with secp256k1), plus a Tripwire that disables leaf 0xc4 once P-521 is shown to be broken. (2) [HashCover](https://hashcover.org/), active from height 1850: SHRINCS signature opcodes in BIP 342 tapscript (`OP_CHECKSHRINCS`, `OP_CHECKSHRINCSVERIFY`, `OP_CHECKSHRINCSADD`), usable in Taproot script paths (witness v1) and in P2MR leaves of version 0xc0, which run tapscript. Use it to build, broadcast and inspect transactions of either proposal against a live chain. Test coins only; the consensus code has not been reviewed. Both proposals are still being worked out, so expect the rules to change.
 
 Short index: https://shrincsnet.com/llms.txt
 
@@ -46,18 +46,33 @@ Everything is on https://github.com/shrincsnet (all repositories: https://github
 
 | Repository | Branch | What it adds |
 |---|---|---|
-| [bitcoin-dev](https://github.com/shrincsnet/bitcoin-dev/tree/26-12-08-p2mr-shrincs-p521) | `26-12-08-p2mr-shrincs-p521` | The node: Bitcoin Core v32.1 plus P2MR consensus and policy, SHRINCS and P-521 verifiers, the Tripwire, `-signetblocktime` |
+| [bitcoin-dev](https://github.com/shrincsnet/bitcoin-dev/tree/hashcover) | `hashcover` | The node: Bitcoin Core v32.1 plus P2MR consensus and policy, SHRINCS and P-521 verifiers, the Tripwire, `-signetblocktime`, and HashCover (`OP_CHECKSHRINCS*`, tapscript P2MR leaves); [PR #2](https://github.com/shrincsnet/bitcoin-dev/pull/2) |
 | [rust-miniscript-dev](https://github.com/shrincsnet/rust-miniscript-dev/tree/p2mr) | `p2mr` | `mr()` descriptors, 0xc2 leaves with SHRINCS keys, P2MR fields in PSBT (on miniscript 12.3.8) |
 | [bdk-dev](https://github.com/shrincsnet/bdk-dev/tree/feat/p2mr) | `feat/p2mr` | Wallet support: receive to and spend from P2MR; `bdk_shrincs` and `bdk_p521` signers; a signet example |
 | [mempool](https://github.com/shrincsnet/mempool/tree/26-12-08-p2mr-shrincs-p521) | `26-12-08-p2mr-shrincs-p521` | The explorer: mempool v3.3.2 plus P2MR outputs, spends, script trees, every key type and signature part, the Tripwire API |
 
-Specification: https://github.com/shrincsnet/bitcoin-dev/blob/26-12-08-p2mr-shrincs-p521/doc/p2mr-pqc.md
+Specification: https://github.com/shrincsnet/bitcoin-dev/blob/hashcover/doc/p2mr-pqc.md
 SHRINCS: https://github.com/bitcoin/bips/pull/2407 (BIP draft 0.2.0)
 Design: https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338
+HashCover: https://hashcover.org/ · BIP draft bip-checkshrincs: https://github.com/bitcoin/bips/compare/master...bitcoin-hashcover:bips:p2mr-checkshrincs · reference implementation: https://github.com/bitcoin-hashcover/bitcoin/tree/p2mr-checkshrincs
+
+## Two proposals, one chain
+
+| | Delving Bitcoin design | HashCover |
+|---|---|---|
+| Where it runs | P2MR (witness v2) leaf versions 0xc2 (PQC) and 0xc4 (ECC) | BIP 342 tapscript (leaf version 0xc0): Taproot script paths (witness v1) and P2MR leaves |
+| Signature check | `OP_CHECKSIG` with typed keys (0x01 SHRINCS, 0x03 SHRINCS+P-521, 0x07 SHRINCS+P-521+secp256k1) or P-521 (+secp256k1) keys in 0xc4 | new opcodes `OP_CHECKSHRINCS` / `OP_CHECKSHRINCSVERIFY` / `OP_CHECKSHRINCSADD` (0xd2–0xd4) with bare 48-byte SHRINCS keys; hybrids are scripts (`<k1> OP_CHECKSIGVERIFY <shrincs> OP_CHECKSHRINCS`) |
+| Signature message | BIP 342 sighash, `key_version` = key type, SHRINCS context empty, hash type byte mandatory | BIP 342 sighash, `key_version` 0x03, SHRINCS context `"bitcoin/tapscript"`, hash type byte optional |
+| Large signatures | stack elements up to 6000 bytes in 0xc2 | witness items over 520 bytes only in scripts that contain the opcodes; consumed, never copied; weight 75 (stateful) / 750 (stateless) |
+| Tripwire | yes: disables leaf 0xc4 | no |
+| One-leaf trees | anyone can spend | the leaf runs |
+| Active from | height 1 | height 1850 (built into the node for this signet challenge) |
+
+How both run on one chain: both use P2MR as witness v2 with the same output, tree and control block, and split the leaf versions. In a P2MR output, leaf **0xc0 is HashCover** (tapscript with `OP_CHECKSHRINCS*`, from height 1850), leaf **0xc2 is the Delving PQC leaf**, leaf **0xc4 is the Delving ECC leaf**. One output can mix leaves of both. HashCover's opcodes also work in Taproot script paths. The one difference from HashCover's reference: it leaves 0xc2 and 0xc4 undefined, while here they keep the Delving rules. The Tripwire disables 0xc4 only, so 0xc0 leaves (which can use secp256k1 keys alone) keep working after it trips.
 
 ## Consensus rules
 
-These apply in addition to the usual signet rules, from height 1.
+These apply in addition to the usual signet rules: the Delving design (P2MR, leaf versions 0xc2/0xc4, Tripwire) from height 1, HashCover (`OP_CHECKSHRINCS*`, leaf version 0xc0 in P2MR) from height 1850.
 
 ### Output
 
@@ -116,9 +131,23 @@ A fixed P2MR output with two `<K> OP_CHECKSIG` leaves of version 0xc4. K is a P-
 - Tripwire address: `tb1zd8qd9ha9sult899pgpjqd7lqwfnsjkta98djs533e084rcpuhhpqye7xhs`
 - Status: RPC `getp2mrtripwireinfo`, or `GET https://mempool.shrincsnet.com/api/v1/p2mr/tripwire`.
 
+### Leaf version 0xc0: HashCover tapscript (from height 1850)
+
+BIP 342 tapscript, exactly as in a Taproot script path, at every depth of the tree including a one-leaf tree (BIP 360 0.13.0): secp256k1 x-only keys with `OP_CHECKSIG*`, SHRINCS keys with `OP_CHECKSHRINCS*`, the 520-byte element limit (lifted for scripts with `OP_CHECKSHRINCS*`, see below) and the validation weight budget. Not affected by the Tripwire. Before height 1850 it is an undefined leaf version.
+
+### OP_CHECKSHRINCS, OP_CHECKSHRINCSVERIFY, OP_CHECKSHRINCSADD (from height 1850)
+
+HashCover's BIP draft bip-checkshrincs, in BIP 342 tapscript (Taproot script paths and P2MR 0xc0 leaves). They redefine OP_SUCCESS210–212 (0xd2, 0xd3, 0xd4) and behave like `OP_CHECKSIG`, `OP_CHECKSIGVERIFY`, `OP_CHECKSIGADD`:
+
+- Key: a bare 48-byte SHRINCS public key. An empty key fails the script; a key of any other size is an unknown type (a non-empty signature succeeds; non-standard).
+- Signature: a SHRINCS signature (`shrincs_verify`, SHRINCS BIP 0.2.0) of the BIP 342 signature hash with `key_version` 0x03 and the context `"bitcoin/tapscript"`. Its first byte fixes its length: 5,777 bytes if it is 255 (stateless), otherwise `1 + 16 + ceil(min(D,64)/8) + 2 + 512 + 16·D` with `D = 255 − byte` (stateful, 548–4,619 bytes). One more byte is the hash type (not 0x00). An empty signature pushes false.
+- Validation weight per non-empty signature to a 48-byte key: 750 if the first byte is 255, else 75 (BIP 340 is 50).
+- Large elements: if a tapscript contains one of the opcodes anywhere (even in an unexecuted branch), initial witness items may exceed 520 bytes. No opcode may copy or produce such an element (`OP_DUP`, `OP_2DUP`, `OP_3DUP`, `OP_OVER`, `OP_2OVER`, `OP_PICK`, `OP_TUCK`, `OP_IFDUP` fail on one); moves (`OP_SWAP`, `OP_ROT`, `OP_ROLL`, alt stack…) and consumption (hashing, `OP_EQUAL`, `OP_DROP`, the opcodes) are allowed; the final stack element must not be one.
+- Not in leaf versions 0xc2/0xc4: there 0xd2–0xd4 remain OP_SUCCESSx.
+
 ### Single leaf and undefined leaf versions
 
-A one-leaf tree (m = 0), and any leaf version other than 0xc2 or 0xc4, is valid without executing the script, so anyone can spend it. **Use at least two leaves, and always include a PQC leaf.**
+A one-leaf tree (m = 0) of version 0xc2 or 0xc4, and any leaf version other than 0xc0, 0xc2 or 0xc4, is valid without executing the script, so anyone can spend it. **For 0xc2/0xc4, use at least two leaves.** (Before height 1850, 0xc0 is undefined too.)
 
 ### Standardness
 
@@ -129,30 +158,34 @@ The following are valid in blocks but rejected by mempool policy:
 | one-leaf trees, unknown leaf versions, unknown key types | reserved for future soft forks |
 | `OP_SUCCESSx`, annex | same as Taproot |
 | stack elements > 197 bytes in a 0xc4 spend | large elements are for PQC signatures only |
+| stack items > 80 bytes in a 0xc0 spend (Taproot or P2MR) | same as Taproot; **but if the script contains `OP_CHECKSHRINCS*`, items up to 5,778 bytes are standard**, so SHRINCS signatures relay (a SHRINCSnet policy; the HashCover BIP keeps the 80-byte limit) |
 
 ## Run a node
 
 Build from source:
 
 ```
-git clone -b 26-12-08-p2mr-shrincs-p521 https://github.com/shrincsnet/bitcoin-dev
+git clone -b hashcover https://github.com/shrincsnet/bitcoin-dev
 cd bitcoin-dev
 cmake -B build
 cmake --build build -j"$(nproc)"
 ```
 
-Use the `bitcoin.conf` from "Network parameters" above.
+Use the `bitcoin.conf` from "Network parameters" above. HashCover's activation height (1850) is built into the node for this signet challenge: no option needed. An older node still follows the chain (soft fork) but does not check HashCover's rules: upgrade.
 
 New RPCs and fields:
 
 - RPC `getp2mrtripwireinfo` reports the Tripwire's status.
-- `getdeploymentinfo` lists the `p2mr` deployment and the P2MR script flag.
+- `getdeploymentinfo` lists the `p2mr` and `hashcover` deployments.
+- `decodescript` reports `OP_CHECKSHRINCS`, `OP_CHECKSHRINCSVERIFY` and `OP_CHECKSHRINCSADD` by name.
 
 The node's wallet can pay to a P2MR address but cannot sign for one. `contrib/p2mr/demo.py` funds a P2MR output and spends one through each key type (SHRINCS, SHRINCS + P-521, SHRINCS + P-521 + secp256k1, P-521, P-521 + secp256k1), using the test signers in `test/functional/test_framework`:
 
 ```
 contrib/p2mr/demo.py --cli="build/bin/bitcoin-cli -signet"
 ```
+
+HashCover spends are not in the node's wallet, the web wallet, bdk-dev or the MCP wallet tools yet. To sign them, use the test framework: `test/functional/feature_hashcover.py` (Taproot `OP_CHECKSHRINCS*`) and `test/functional/feature_hashcover_p2mr.py` (P2MR 0xc0 leaves) build and sign every kind of spend, with the SHRINCS reference signer `test_framework/crypto/shrincs.py` (context `b"bitcoin/tapscript"`, sighash with `key_version=0x03`).
 
 ### Prebuilt binaries
 
@@ -294,13 +327,13 @@ Tools:
 
 | Tool | What it does |
 |---|---|
-| `network_info` | parameters, endpoints, repositories, live status (height, peers, mempool, Tripwire, deployment) |
+| `network_info` | parameters, endpoints, repositories, the two proposals and their leaf versions, live status (height, peers, mempool, Tripwire, the `p2mr` and `hashcover` deployments) |
 | `get_tip` | tip height and hash |
 | `get_block` | block by height or hash, with transaction ids (pages of 25) |
 | `get_recent_blocks` | the 10 most recent blocks |
-| `get_transaction` | transaction with prevouts, witnesses and a P2MR summary (which leaf each P2MR input spent through) |
+| `get_transaction` | transaction with prevouts, witnesses and a post-quantum summary: which leaf each P2MR input spent through (`pqc` 0xc2, `ecc` 0xc4, `hashcover` 0xc0) and which Taproot inputs used `OP_CHECKSHRINCS*` |
 | `get_address` | balance, UTXO count and total, the largest UTXOs (`utxo_limit`, default 25) and the newest transactions (`tx_limit`, default 10; older pages with `after_txid`) |
-| `get_recent_p2mr_transactions` | newest transactions that create or spend P2MR outputs |
+| `get_recent_p2mr_transactions` | newest transactions that create or spend P2MR outputs, or spend a Taproot leaf with `OP_CHECKSHRINCS*` (spend kinds `pqc`, `ecc`, `hashcover`, `checkshrincs`) |
 | `get_tripwire` | Tripwire status |
 | `get_mempool` | mempool size and recommended fee rates |
 | `decode_transaction` | `decoderawtransaction` on the node |
@@ -310,7 +343,7 @@ Tools:
 | `broadcast_transaction` | broadcast raw transaction hex |
 | `faucet_info` | faucet balance, limits, recent claims |
 | `faucet_claim` | send test coins to an address; no proof of work needed from you; limited per client IP and address |
-| `wallet_create` | new P2MR wallet (`pqc`, `hybrid`, `pqc_secp256k1` or `hybrid_secp256k1`; the `*_secp256k1` kinds add a secp256k1 key to the ECC leaf, `p521(P,X)`, and for `hybrid_secp256k1` to the PQC leaf, key type 0x07); returns the secrets, address and descriptor |
+| `wallet_create` | new P2MR wallet (Delving leaves 0xc2/0xc4; HashCover signing is not in the wallet tools yet) (`pqc`, `hybrid`, `pqc_secp256k1` or `hybrid_secp256k1`; the `*_secp256k1` kinds add a secp256k1 key to the ECC leaf, `p521(P,X)`, and for `hybrid_secp256k1` to the PQC leaf, key type 0x07); returns the secrets, address and descriptor |
 | `wallet_status` | balance, the largest UTXOs and newest transactions of a wallet (same `utxo_limit` / `tx_limit` as `get_address`), leaves and keys |
 | `wallet_send` | build, sign (leaf `pqc` or `ecc`), check against the node's rules, broadcast |
 | `wallet_export_backup` | encrypt secrets into a backup the web wallet can restore |

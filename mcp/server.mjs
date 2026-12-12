@@ -30,7 +30,7 @@ const FAUCET_TOKEN = (() => {
   return process.env.FAUCET_TOKEN ?? '';
 })();
 const LLMS_FULL = readFileSync(process.env.LLMS_FULL ?? `${HERE}llms-full.txt`, 'utf8');
-const VERSION = '1.1.0';
+const VERSION = '1.2.0';
 const TREE_DEPTH = 64;
 const BACKUP_FORMAT = 'shrincsnet-wallet-backup';
 
@@ -42,6 +42,7 @@ const NETWORK = {
   signetchallenge: '512103e315631984f5d5cbe7e95fe0cf05e9807e90a951c63fa4c01935e59286fb612551ae',
   signetblocktime: 150,
   testactivationheight: 'p2mr@1',
+  hashcover_activation_height: 1850,
   magic: '2dae4e98',
   p2p_port: 38333,
   address_hrp: 'tb',
@@ -60,12 +61,21 @@ const NETWORK = {
     llms_txt: 'https://shrincsnet.com/llms.txt',
   },
   repositories: [
-    { repo: 'https://github.com/shrincsnet/bitcoin-dev', branch: '26-12-08-p2mr-shrincs-p521', role: 'node (Bitcoin Core v32.1 + P2MR, SHRINCS, P-521, Tripwire)' },
+    { repo: 'https://github.com/shrincsnet/bitcoin-dev', branch: 'hashcover', role: 'node (Bitcoin Core v32.1 + P2MR, SHRINCS, P-521, Tripwire, and HashCover: OP_CHECKSHRINCS*, tapscript P2MR leaves); PR https://github.com/shrincsnet/bitcoin-dev/pull/2' },
     { repo: 'https://github.com/shrincsnet/rust-miniscript-dev', branch: 'p2mr', role: 'mr() descriptors (incl. secp256k1 hybrid keys hybrid(S,P,X) and p521(P,X)), PSBT fields' },
     { repo: 'https://github.com/shrincsnet/bdk-dev', branch: 'feat/p2mr', role: 'wallet: SHRINCS, P-521 and secp256k1 hybrid signers' },
     { repo: 'https://github.com/shrincsnet/mempool', branch: '26-12-08-p2mr-shrincs-p521', role: 'explorer (mempool v3.3.2 + P2MR)' },
   ],
-  leaf_versions: { '0xc2': 'PQC: SHRINCS (key type 0x01, 49 B), SHRINCS+P-521 hybrid (0x03, 115 B) or SHRINCS+P-521+secp256k1 hybrid (0x07, 147 B: 07‖shrincs‖p521‖secp256k1 x-only). Signature: [secp256k1 64 B ‖] [P-521 132 B ‖] SHRINCS ‖ mandatory sighash byte, weakest first, each part signing sighash ‖ the parts before it; key_version = the key type byte. Not affected by the Tripwire', '0xc4': 'ECC: P-521 Schnorr, 66 B keys, 132/133 B signatures (key_version 0x00), or P-521+secp256k1 hybrid, 98 B keys (p521‖secp256k1 x-only), 196/197 B signatures secp256k1(64)‖P-521(132)[‖sighash] with the P-521 part signing sighash ‖ secp256k1 sig (key_version 0x06); both disabled once the Tripwire trips' },
+  proposals: {
+    delving: { name: 'Design for a Bitcoin cryptography upgrade (Delving Bitcoin)', url: 'https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338', active_from: 1,
+      summary: 'P2MR (witness v2) leaf versions 0xc2 (PQC: SHRINCS and hybrids, typed keys) and 0xc4 (ECC: P-521, + secp256k1), and a Tripwire that disables 0xc4. One-leaf trees of these versions are anyone-can-spend.' },
+    hashcover: { name: 'HashCover', url: 'https://hashcover.org/', bip: 'https://github.com/bitcoin/bips/compare/master...bitcoin-hashcover:bips:p2mr-checkshrincs', reference: 'https://github.com/bitcoin-hashcover/bitcoin/tree/p2mr-checkshrincs', active_from: 1850,
+      summary: 'OP_CHECKSHRINCS (0xd2), OP_CHECKSHRINCSVERIFY (0xd3), OP_CHECKSHRINCSADD (0xd4) in BIP 342 tapscript: Taproot script paths (witness v1) and P2MR leaves of version 0xc0, which run tapscript at every depth (one-leaf trees included). Keys: bare 48-byte SHRINCS keys. Signature: SHRINCS over the BIP 342 sighash with key_version 0x03 and context "bitcoin/tapscript"; the first byte fixes its length (5777 if 255, else stateful 548-4619), one more byte is the hash type. Weight 75 stateful / 750 stateless. Scripts with the opcodes may have witness items > 520 bytes, consumed but never copied. Hybrids are scripts, e.g. <x-only key> OP_CHECKSIGVERIFY <shrincs key> OP_CHECKSHRINCS.' },
+    how_both: 'Both use P2MR as witness v2 with the same output and control block and split the leaf versions: 0xc0 HashCover, 0xc2/0xc4 Delving. One output can mix leaves of both. HashCover\'s reference leaves 0xc2/0xc4 undefined; here they keep the Delving rules. The Tripwire disables 0xc4 only.',
+    relay: 'SHRINCSnet policy: in a 0xc0 spend (Taproot or P2MR) whose script contains OP_CHECKSHRINCS*, witness items up to 5778 bytes are standard so SHRINCS signatures relay (the HashCover BIP keeps the 80-byte tapscript limit).',
+    hashcover_signing: 'Not in the wallet tools yet. Sign with the bitcoin-dev test framework (test/functional/feature_hashcover.py, feature_hashcover_p2mr.py, test_framework/crypto/shrincs.py) and check with test_transaction before broadcast_transaction.',
+  },
+  leaf_versions: { '0xc0': 'HashCover (from height 1850): BIP 342 tapscript with secp256k1 x-only keys (OP_CHECKSIG*) and 48-byte SHRINCS keys (OP_CHECKSHRINCS*), at every depth including a one-leaf tree; not affected by the Tripwire. Before 1850: undefined (anyone can spend)', '0xc2': 'PQC: SHRINCS (key type 0x01, 49 B), SHRINCS+P-521 hybrid (0x03, 115 B) or SHRINCS+P-521+secp256k1 hybrid (0x07, 147 B: 07‖shrincs‖p521‖secp256k1 x-only). Signature: [secp256k1 64 B ‖] [P-521 132 B ‖] SHRINCS ‖ mandatory sighash byte, weakest first, each part signing sighash ‖ the parts before it; key_version = the key type byte. Not affected by the Tripwire', '0xc4': 'ECC: P-521 Schnorr, 66 B keys, 132/133 B signatures (key_version 0x00), or P-521+secp256k1 hybrid, 98 B keys (p521‖secp256k1 x-only), 196/197 B signatures secp256k1(64)‖P-521(132)[‖sighash] with the P-521 part signing sighash ‖ secp256k1 sig (key_version 0x06); both disabled once the Tripwire trips' },
 };
 
 // ---- backends --------------------------------------------------------------------------------
@@ -107,19 +117,48 @@ const TXID = z.string().regex(/^[0-9a-fA-F]{64}$/, 'a 64-character hex txid');
 const HEX = z.string().regex(/^([0-9a-fA-F]{2})+$/, 'hex');
 const ADDRESS = z.string().min(14).max(120).describe('Signet address (tb1z… for P2MR)');
 
+// The (leaf version, script hex) of a script path spend, or null.
+function scriptPath(witness) {
+  const w = [...(witness ?? [])];
+  if (w.length > 2 && w[w.length - 1].startsWith('50')) w.pop(); // annex
+  if (w.length < 2 || !w[w.length - 1]) return null;
+  return { ver: parseInt(w[w.length - 1].slice(0, 2), 16) & 0xfe, script: w[w.length - 2] };
+}
+
+// Whether a script (hex) contains OP_CHECKSHRINCS, OP_CHECKSHRINCSVERIFY or OP_CHECKSHRINCSADD (HashCover).
+function usesCheckShrincs(hex) {
+  const b = Buffer.from(hex, 'hex');
+  for (let i = 0; i < b.length;) {
+    const op = b[i++];
+    if (op >= 0xd2 && op <= 0xd4) return true;
+    if (op >= 0x01 && op <= 0x4b) i += op;
+    else if (op >= 0x4c && op <= 0x4e) {
+      const n = op === 0x4c ? 1 : op === 0x4d ? 2 : 4;
+      if (i + n > b.length) return false;
+      i += n + b.readUIntLE(i, n);
+    }
+  }
+  return false;
+}
+
 function summarizeTx(t) {
   const p2mrOut = t.vout.filter((o) => o.scriptpubkey_type === 'v2_p2mr').length;
   const spends = new Set();
+  let taprootCheckShrincs = 0;
   for (const v of t.vin) {
-    if (v.prevout?.scriptpubkey_type !== 'v2_p2mr' || !v.witness?.length) continue;
-    const cb = v.witness[v.witness.length - 1].startsWith('50') && v.witness.length > 2 ? v.witness[v.witness.length - 2] : v.witness[v.witness.length - 1];
-    const ver = parseInt(cb.slice(0, 2), 16) & 0xfe;
-    spends.add(ver === 0xc2 ? 'pqc (0xc2)' : ver === 0xc4 ? 'ecc (0xc4)' : `leaf 0x${ver.toString(16)}`);
+    const sp = v.witness?.length ? scriptPath(v.witness) : null;
+    if (!sp) continue;
+    if (v.prevout?.scriptpubkey_type === 'v2_p2mr') {
+      spends.add({ 0xc0: 'hashcover (0xc0)', 0xc2: 'pqc (0xc2)', 0xc4: 'ecc (0xc4)' }[sp.ver] ?? `leaf 0x${sp.ver.toString(16)}`);
+    } else if (v.prevout?.scriptpubkey_type === 'v1_p2tr' && sp.ver === 0xc0 && usesCheckShrincs(sp.script)) {
+      taprootCheckShrincs++;
+    }
   }
   return {
     txid: t.txid, size: t.size, weight: t.weight, vsize: Math.ceil(t.weight / 4), fee: t.fee,
     status: t.status, inputs: t.vin.length, outputs: t.vout.length,
     p2mr: { outputs: p2mrOut, spends: [...spends] },
+    ...(taprootCheckShrincs ? { hashcover_taproot_inputs: taprootCheckShrincs } : {}),
     explorer: `https://mempool.shrincsnet.com/tx/${t.txid}`,
   };
 }
@@ -277,7 +316,7 @@ function withMetrics(server) {
 function buildServer(clientIp) {
   const server = withMetrics(new McpServer(
     { name: 'shrincsnet', title: 'SHRINCSnet', version: VERSION, websiteUrl: 'https://shrincsnet.com' },
-    { instructions: `SHRINCSnet is a custom Bitcoin signet running a post-quantum soft fork: Pay-to-Merkle-Root (P2MR, witness v2, tb1z… addresses) with SHRINCS (PQC, leaf 0xc2) and P-521 Schnorr (ECC, leaf 0xc4) signatures, hybrid keys that add P-521 and secp256k1 signatures (0xc2 key types 0x03/0x07, 98-byte 0xc4 keys), and a Tripwire that disables leaf 0xc4. Test coins only; the code is unreviewed.
+    { instructions: `SHRINCSnet is a custom Bitcoin signet running two post-quantum soft-fork proposals side by side. (1) The Delving Bitcoin design (from height 1): Pay-to-Merkle-Root (P2MR, witness v2, tb1z… addresses) with SHRINCS (PQC, leaf 0xc2) and P-521 Schnorr (ECC, leaf 0xc4) signatures, hybrid keys that add P-521 and secp256k1 signatures (0xc2 key types 0x03/0x07, 98-byte 0xc4 keys), and a Tripwire that disables leaf 0xc4. (2) HashCover (from height 1850): OP_CHECKSHRINCS / OP_CHECKSHRINCSVERIFY / OP_CHECKSHRINCSADD in BIP 342 tapscript, in Taproot script paths and in P2MR leaves of version 0xc0. network_info has both (proposals). The wallet tools build and sign Delving-style wallets; HashCover spends are signed outside (see network_info proposals.hashcover_signing) and can be checked with test_transaction. Test coins only; the code is unreviewed.
 Start with network_info. Typical flow: wallet_create → faucet_claim to its address → wait for a block (150 s) → wallet_status → wallet_send.
 SHRINCS signing is stateful: each stateful signature uses a one-time counter that must never be reused. wallet_send signs statelessly (larger, ~5.8 kB) unless you pass shrincs_counter; if you do, track next_shrincs_counter from the result yourself and never pass the same counter twice for one wallet.
 Limits: 2 requests per second per client IP (bursts of 20); over it you get HTTP 429, so call tools one at a time and retry after a short pause. Address data is cached for up to 10 s. Use wallet_status for your own wallet rather than repeated get_address calls; get_address and wallet_status list the 25 largest UTXOs and 10 newest transactions by default (raise utxo_limit / tx_limit, page with after_txid).
@@ -289,7 +328,7 @@ Read the resource shrincsnet://docs/llms-full.txt for the consensus rules and AP
   // -- network --
   server.registerTool('network_info', {
     title: 'Network info',
-    description: 'Network parameters, endpoints, repositories and live status (tip height, peers, Tripwire, P2MR deployment).',
+    description: 'Network parameters, endpoints, repositories, the two proposals (Delving design, HashCover) and their leaf versions, and live status (tip height, peers, Tripwire, p2mr and hashcover deployments).',
     inputSchema: {}, annotations: ro,
   }, wrap(async () => {
     const [chain, net, tw, dep, mem] = await Promise.all([rpc('getblockchaininfo'), rpc('getnetworkinfo'), rpc('getp2mrtripwireinfo').catch((e) => ({ error: e.message })),
@@ -297,7 +336,8 @@ Read the resource shrincsnet://docs/llms-full.txt for the consensus rules and AP
     return { ...NETWORK, status: {
       height: chain.blocks, best_block: chain.bestblockhash, median_time: chain.mediantime, node_version: net.subversion,
       peers: net.connections, mempool: { txs: mem.size, vbytes: mem.bytes }, tripwire: tw,
-      p2mr_deployment: dep?.deployments?.p2mr ?? null } };
+      p2mr_deployment: dep?.deployments?.p2mr ?? null,
+      hashcover_deployment: dep?.deployments?.hashcover ?? { type: 'buried', active: chain.blocks + 1 >= NETWORK.hashcover_activation_height, height: NETWORK.hashcover_activation_height, note: 'node does not report it (not upgraded)' } } };
   }));
 
   server.registerTool('get_tip', {
@@ -327,7 +367,7 @@ Read the resource shrincsnet://docs/llms-full.txt for the consensus rules and AP
 
   server.registerTool('get_transaction', {
     title: 'Get transaction',
-    description: 'A transaction by txid: inputs with prevouts and witnesses, outputs, status, plus a summary of its P2MR outputs and which leaf (PQC 0xc2 / ECC 0xc4) each P2MR input spent through.',
+    description: 'A transaction by txid: inputs with prevouts and witnesses, outputs, status, plus a summary of its P2MR outputs, which leaf each P2MR input spent through (pqc 0xc2 / ecc 0xc4 / hashcover 0xc0), and how many Taproot inputs used OP_CHECKSHRINCS* (HashCover).',
     inputSchema: { txid: TXID, include_hex: z.boolean().default(false), include_witnesses: z.boolean().default(false).describe('Include full witness stacks (SHRINCS signatures are up to ~6 kB)') }, annotations: ro,
   }, wrap(async ({ txid, include_hex, include_witnesses }) => {
     const t = await apiJson(`/tx/${txid}`);
@@ -357,7 +397,7 @@ Read the resource shrincsnet://docs/llms-full.txt for the consensus rules and AP
 
   server.registerTool('get_recent_p2mr_transactions', {
     title: 'Recent P2MR transactions',
-    description: 'The newest transactions that create P2MR outputs or spend them through the PQC or ECC leaf (the list shown on shrincsnet.com).',
+    description: 'The newest post-quantum transactions (the list shown on shrincsnet.com): ones that create P2MR outputs, spend them through the PQC (0xc2), ECC (0xc4) or HashCover (0xc0) leaf, or spend a Taproot leaf with OP_CHECKSHRINCS* (kind "checkshrincs").',
     inputSchema: { limit: z.number().int().min(1).max(50).default(20) }, annotations: ro,
   }, wrap(async ({ limit }) => {
     const j = JSON.parse(readFileSync('/run/p2mr-feed/p2mr-recent.json', 'utf8'));
@@ -388,7 +428,7 @@ Read the resource shrincsnet://docs/llms-full.txt for the consensus rules and AP
 
   server.registerTool('test_transaction', {
     title: 'Test transaction',
-    description: 'Check whether raw transactions would be accepted by the node (consensus and policy, including P2MR, SHRINCS and P-521 checks) without broadcasting (testmempoolaccept).',
+    description: 'Check whether raw transactions would be accepted by the node (consensus and policy, including P2MR, SHRINCS, P-521 and HashCover OP_CHECKSHRINCS* checks) without broadcasting (testmempoolaccept).',
     inputSchema: { hex: z.array(HEX).min(1).max(25).describe('Raw transactions, parents first') }, annotations: { readOnlyHint: true },
   }, wrap(async ({ hex }) => rpc('testmempoolaccept', hex)));
 
