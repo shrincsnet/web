@@ -43,8 +43,7 @@
   <div class="view" id="view-start" hidden>
     <div class="intro">
       <h1>Wallet</h1>
-      <p>A P2MR wallet for this signet. It holds one SHRINCS key and one P-521 key, and receives to a single
-        <code>tb1z</code> address whose script tree has a post-quantum leaf and a P-521 leaf.
+      <p>A P2MR wallet for this signet. Choose a proposal to create a single <code>tb1z</code> receive address.
         Keys are generated and kept in this browser, encrypted with your passphrase. Nothing secret leaves the page.</p>
       <p class="warn">Test coins only. The SHRINCS and P-521 code is unreviewed.</p>
     </div>
@@ -52,7 +51,15 @@
     <section>
       <h2>Create a wallet</h2>
       <form id="create-form" class="form">
-        <fieldset class="choice">
+        <fieldset class="choice" id="proposal-options">
+          <legend>P2MR proposal</legend>
+          <label><input type="radio" name="proposal" value="delving" checked>
+            <span><b>Delving Bitcoin</b><small>Post-quantum and P-521 leaves (0xc2 and 0xc4). The Tripwire can disable the P-521 leaf.</small></span></label>
+          <label><input type="radio" name="proposal" value="hashcover">
+            <span><b>HashCover</b><small>One SHRINCS tapscript leaf (0xc0) using <code>OP_CHECKSHRINCS</code>.</small></span></label>
+        </fieldset>
+        <fieldset class="choice" id="delving-options">
+          <legend>Delving Bitcoin keys</legend>
           <label><input type="radio" name="kind" value="pqc" checked>
             <span><b>SHRINCS + P-521</b><small>PQC leaf <code>pk_mr(shrincs)</code>, ECC leaf <code>pk_mr(p521)</code></small></span></label>
           <label><input type="radio" name="kind" value="hybrid">
@@ -136,7 +143,7 @@
           <label class="field">Fee rate (sat/vB)<input id="fee" name="fee" type="number" min="1" step="0.1" required></label>
           <p class="hint" id="fee-hint"></p>
         </div>
-        <fieldset class="choice">
+        <fieldset class="choice" id="spending-leaves">
           <legend>Spend through</legend>
           <label><input type="radio" name="leaf" value="pqc" checked>
             <span><b>PQC leaf</b><small>SHRINCS signature, quantum-resistant</small></span></label>
