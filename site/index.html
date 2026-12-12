@@ -239,7 +239,7 @@
   <section id="proposals">
     <h2>Two proposals, one chain</h2>
     <p>SHRINCSnet runs both proposals at once. They are separate soft forks with separate activation heights; a node built from the
-      <a href="https://github.com/shrincsnet/bitcoin-dev/tree/hashcover"><code>hashcover</code></a> branch enforces both.</p>
+      <a href="https://github.com/shrincsnet/bitcoin-dev/tree/26-12-08-p2mr-shrincs-p521"><code>26-12-08-p2mr-shrincs-p521</code></a> branch enforces both.</p>
     <table class="cmp">
       <colgroup><col class="w-cmp-label"><col class="w-cmp"><col class="w-cmp"></colgroup>
       <tr><th></th><th>Delving Bitcoin design</th><th>HashCover</th></tr>
@@ -312,7 +312,7 @@
       <colgroup><col class="w-repo"><col class="w-branch"><col></colgroup>
       <tr><th>Repository</th><th>Branch</th><th>What it adds</th></tr>
       <tr><td class="m"><a href="https://github.com/shrincsnet/bitcoin-dev">bitcoin-dev</a></td>
-        <td class="m"><a href="https://github.com/shrincsnet/bitcoin-dev/tree/hashcover">hashcover</a></td>
+        <td class="m"><a href="https://github.com/shrincsnet/bitcoin-dev/tree/26-12-08-p2mr-shrincs-p521">26-12-08-p2mr-shrincs-p521</a></td>
         <td class="d">The node, Bitcoin Core v32.1 plus P2MR consensus and policy, SHRINCS and P-521 verifiers, the Tripwire, <code>-signetblocktime</code>, and HashCover (<code>OP_CHECKSHRINCS*</code>, tapscript P2MR leaves)</td></tr>
       <tr><td class="m"><a href="https://github.com/shrincsnet/rust-miniscript-dev">rust-miniscript-dev</a></td>
         <td class="m"><a href="https://github.com/shrincsnet/rust-miniscript-dev/tree/p2mr">p2mr</a></td>
@@ -369,9 +369,9 @@ claude mcp add --transport http shrincsnet https://mcp.shrincsnet.com/mcp
 
   <section id="node">
     <h2>Run a node</h2>
-    <p>Build the <a href="https://github.com/shrincsnet/bitcoin-dev/tree/hashcover"><code>hashcover</code></a>
-      branch of <a href="https://github.com/shrincsnet/bitcoin-dev">shrincsnet/bitcoin-dev</a> (both proposals; <a href="https://github.com/shrincsnet/bitcoin-dev/pull/2">PR #2</a>):</p>
-<pre>git clone -b hashcover https://github.com/shrincsnet/bitcoin-dev
+    <p>Build the <a href="https://github.com/shrincsnet/bitcoin-dev/tree/26-12-08-p2mr-shrincs-p521"><code>26-12-08-p2mr-shrincs-p521</code></a>
+      branch of <a href="https://github.com/shrincsnet/bitcoin-dev">shrincsnet/bitcoin-dev</a> (both proposals; HashCover since <a href="https://github.com/shrincsnet/bitcoin-dev/pull/2">PR #2</a>):</p>
+<pre>git clone -b 26-12-08-p2mr-shrincs-p521 https://github.com/shrincsnet/bitcoin-dev
 cd bitcoin-dev
 cmake -B build
 cmake --build build -j"$(nproc)"</pre>
@@ -388,7 +388,7 @@ testactivationheight=p2mr@1
 addnode=shrincsnet.com:38333</pre>
     <p>The node's wallet can pay to a P2MR address but cannot sign for one. To spend from P2MR, use the
       <a href="#wallet">BDK wallet</a> below, or the test signers in <code>test/functional/test_framework</code>:
-      <a href="https://github.com/shrincsnet/bitcoin-dev/blob/hashcover/contrib/p2mr/demo.py"><code>contrib/p2mr/demo.py</code></a> funds a P2MR output and
+      <a href="https://github.com/shrincsnet/bitcoin-dev/blob/26-12-08-p2mr-shrincs-p521/contrib/p2mr/demo.py"><code>contrib/p2mr/demo.py</code></a> funds a P2MR output and
       spends one through each key type: SHRINCS, SHRINCS + P-521, SHRINCS + P-521 + secp256k1, P-521 and P-521 + secp256k1:</p>
 <pre>contrib/p2mr/demo.py --cli="build/bin/bitcoin-cli -signet"</pre>
     <p>New RPC: <code>getp2mrtripwireinfo</code>. <code>getdeploymentinfo</code> lists the <code>p2mr</code> and <code>hashcover</code>
@@ -479,7 +479,7 @@ def solve(challenge, bits):
     <h2>Consensus rules</h2>
     <p>In addition to the usual signet rules: the Delving design (P2MR, leaf versions <code>0xc2</code>/<code>0xc4</code>, Tripwire) from height 1,
       and HashCover (<code>OP_CHECKSHRINCS*</code>, tapscript leaves in P2MR) from height 1850. Specification:
-      <a href="https://github.com/shrincsnet/bitcoin-dev/blob/hashcover/doc/p2mr-pqc.md">doc/p2mr-pqc.md</a>.
+      <a href="https://github.com/shrincsnet/bitcoin-dev/blob/26-12-08-p2mr-shrincs-p521/doc/p2mr-pqc.md">doc/p2mr-pqc.md</a>.
       SHRINCS specification: <a href="https://github.com/bitcoin/bips/pull/2407">SHRINCS BIP, draft 0.2.0</a> (bitcoin/bips#2407).
       Design: <a href="https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338">Design for a Bitcoin cryptography upgrade</a> (Delving Bitcoin).
       HashCover: <a href="https://github.com/bitcoin/bips/compare/master...bitcoin-hashcover:bips:p2mr-checkshrincs">bip-checkshrincs</a> and its <a href="https://github.com/bitcoin-hashcover/bitcoin/tree/p2mr-checkshrincs">reference implementation</a>.</p>

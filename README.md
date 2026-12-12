@@ -23,7 +23,7 @@ leaves of version 0xc0), from height 1850.
 | Explorer + REST API | https://mempool.shrincsnet.com | [shrincsnet/mempool](https://github.com/shrincsnet/mempool/tree/26-12-08-p2mr-shrincs-p521) |
 | Electrum | `ssl://electrs.shrincsnet.com:50002` | [mempool/electrs](https://github.com/mempool/electrs) (full index; `deploy/systemd/mempool-electrs.service`) |
 | Electrum over WebSocket | `wss://shrincsnet.com/electrum-websocket` | same mempool/electrs, bridged by [websocat](https://github.com/vi/websocat) 1.14.2 (`deploy/systemd/electrs-ws.service`) |
-| Seed node (P2P) | `shrincsnet.com:38333` | [shrincsnet/bitcoin-dev](https://github.com/shrincsnet/bitcoin-dev/tree/hashcover) (branch `hashcover`, PR #2) |
+| Seed node (P2P) | `shrincsnet.com:38333` | [shrincsnet/bitcoin-dev](https://github.com/shrincsnet/bitcoin-dev/tree/26-12-08-p2mr-shrincs-p521) |
 
 Related libraries: [shrincsnet/bdk-dev](https://github.com/shrincsnet/bdk-dev/tree/feat/p2mr)
 and [shrincsnet/rust-miniscript-dev](https://github.com/shrincsnet/rust-miniscript-dev/tree/p2mr).

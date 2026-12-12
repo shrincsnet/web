@@ -16,7 +16,7 @@ mkdir -p "$OUT" "$LOGS"
 readme() {  # $1 = dir
   cat > "$1/README.txt" <<EOF
 SHRINCSnet - Bitcoin Post-Quantum Signet Test Network
-Built from https://github.com/shrincsnet/bitcoin-dev branch hashcover (PR #2, HashCover), commit $COMMIT.
+Built from https://github.com/shrincsnet/bitcoin-dev branch 26-12-08-p2mr-shrincs-p521 (with HashCover), commit $COMMIT.
 Prototype consensus code that nobody has reviewed. Test coins only.
 
 Start: bitcoind -conf=<path to the bitcoin.conf in this archive>

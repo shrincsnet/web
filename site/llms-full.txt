@@ -46,12 +46,12 @@ Everything is on https://github.com/shrincsnet (all repositories: https://github
 
 | Repository | Branch | What it adds |
 |---|---|---|
-| [bitcoin-dev](https://github.com/shrincsnet/bitcoin-dev/tree/hashcover) | `hashcover` | The node: Bitcoin Core v32.1 plus P2MR consensus and policy, SHRINCS and P-521 verifiers, the Tripwire, `-signetblocktime`, and HashCover (`OP_CHECKSHRINCS*`, tapscript P2MR leaves); [PR #2](https://github.com/shrincsnet/bitcoin-dev/pull/2) |
+| [bitcoin-dev](https://github.com/shrincsnet/bitcoin-dev/tree/26-12-08-p2mr-shrincs-p521) | `26-12-08-p2mr-shrincs-p521` | The node: Bitcoin Core v32.1 plus P2MR consensus and policy, SHRINCS and P-521 verifiers, the Tripwire, `-signetblocktime`, and HashCover (`OP_CHECKSHRINCS*`, tapscript P2MR leaves, merged in [PR #2](https://github.com/shrincsnet/bitcoin-dev/pull/2)) |
 | [rust-miniscript-dev](https://github.com/shrincsnet/rust-miniscript-dev/tree/p2mr) | `p2mr` | `mr()` descriptors, 0xc2 leaves with SHRINCS keys, P2MR fields in PSBT (on miniscript 12.3.8) |
 | [bdk-dev](https://github.com/shrincsnet/bdk-dev/tree/feat/p2mr) | `feat/p2mr` | Wallet support: receive to and spend from P2MR; `bdk_shrincs` and `bdk_p521` signers; a signet example |
 | [mempool](https://github.com/shrincsnet/mempool/tree/26-12-08-p2mr-shrincs-p521) | `26-12-08-p2mr-shrincs-p521` | The explorer: mempool v3.3.2 plus P2MR outputs, spends, script trees, every key type and signature part, the Tripwire API |
 
-Specification: https://github.com/shrincsnet/bitcoin-dev/blob/hashcover/doc/p2mr-pqc.md
+Specification: https://github.com/shrincsnet/bitcoin-dev/blob/26-12-08-p2mr-shrincs-p521/doc/p2mr-pqc.md
 SHRINCS: https://github.com/bitcoin/bips/pull/2407 (BIP draft 0.2.0)
 Design: https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338
 HashCover: https://hashcover.org/ · BIP draft bip-checkshrincs: https://github.com/bitcoin/bips/compare/master...bitcoin-hashcover:bips:p2mr-checkshrincs · reference implementation: https://github.com/bitcoin-hashcover/bitcoin/tree/p2mr-checkshrincs
@@ -165,7 +165,7 @@ The following are valid in blocks but rejected by mempool policy:
 Build from source:
 
 ```
-git clone -b hashcover https://github.com/shrincsnet/bitcoin-dev
+git clone -b 26-12-08-p2mr-shrincs-p521 https://github.com/shrincsnet/bitcoin-dev
 cd bitcoin-dev
 cmake -B build
 cmake --build build -j"$(nproc)"
@@ -189,17 +189,17 @@ HashCover spends are not in the node's wallet, the web wallet, bdk-dev or the MC
 
 ### Prebuilt binaries
 
-`bitcoind`, `bitcoin-cli`, `bitcoin-tx`, `bitcoin-util`, `bitcoin-wallet` and `bitcoin`, built with the depends system from commit d8b7845. There is no GUI. The builds are neither reproducible nor signed: check the hash against SHA256SUMS. Each archive includes a `bitcoin.conf` for this network.
+`bitcoind`, `bitcoin-cli`, `bitcoin-tx`, `bitcoin-util`, `bitcoin-wallet` and `bitcoin`, built with the depends system from commit 52785a9. There is no GUI. The builds are neither reproducible nor signed: check the hash against SHA256SUMS. Each archive includes a `bitcoin.conf` for this network.
 
-- Linux x86_64 (glibc 2.38+): https://shrincsnet.com/downloads/shrincsnet-bitcoin-d8b7845-x86_64-linux-gnu.tar.gz
-- Linux aarch64 (glibc 2.38+): https://shrincsnet.com/downloads/shrincsnet-bitcoin-d8b7845-aarch64-linux-gnu.tar.gz
-- Windows x86_64: https://shrincsnet.com/downloads/shrincsnet-bitcoin-d8b7845-win64.zip
+- Linux x86_64 (glibc 2.38+): https://shrincsnet.com/downloads/shrincsnet-bitcoin-52785a9-x86_64-linux-gnu.tar.gz
+- Linux aarch64 (glibc 2.38+): https://shrincsnet.com/downloads/shrincsnet-bitcoin-52785a9-aarch64-linux-gnu.tar.gz
+- Windows x86_64: https://shrincsnet.com/downloads/shrincsnet-bitcoin-52785a9-win64.zip
 - Hashes: https://shrincsnet.com/downloads/SHA256SUMS
 
 ```
 sha256sum -c --ignore-missing SHA256SUMS
-tar xzf shrincsnet-bitcoin-d8b7845-x86_64-linux-gnu.tar.gz
-cd shrincsnet-bitcoin-d8b7845-x86_64-linux-gnu
+tar xzf shrincsnet-bitcoin-52785a9-x86_64-linux-gnu.tar.gz
+cd shrincsnet-bitcoin-52785a9-x86_64-linux-gnu
 bin/bitcoind -conf="$PWD/bitcoin.conf" -daemon
 ```
 

@@ -26,7 +26,7 @@ Using the MCP server well:
 ## Docs
 
 - [Full documentation for LLMs](https://shrincsnet.com/llms-full.txt): consensus rules, standardness, endpoints, REST and faucet APIs, node setup, wallets, MCP tools.
-- [P2MR / PQC specification](https://github.com/shrincsnet/bitcoin-dev/blob/hashcover/doc/p2mr-pqc.md): both soft forks as implemented.
+- [P2MR / PQC specification](https://github.com/shrincsnet/bitcoin-dev/blob/26-12-08-p2mr-shrincs-p521/doc/p2mr-pqc.md): both soft forks as implemented.
 - [HashCover](https://hashcover.org/), its [BIP draft bip-checkshrincs](https://github.com/bitcoin/bips/compare/master...bitcoin-hashcover:bips:p2mr-checkshrincs) and [reference implementation](https://github.com/bitcoin-hashcover/bitcoin/tree/p2mr-checkshrincs).
 - [SHRINCS BIP draft 0.2.0](https://github.com/bitcoin/bips/pull/2407): the signature scheme. The node, bdk-dev and the wallets follow it.
 - [Design for a Bitcoin cryptography upgrade](https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338): the Delving Bitcoin design discussion.
@@ -42,7 +42,7 @@ Using the MCP server well:
 
 ## Source
 
-- [shrincsnet/bitcoin-dev, branch hashcover](https://github.com/shrincsnet/bitcoin-dev/tree/hashcover): the node (Bitcoin Core v32.1 + P2MR consensus and policy, SHRINCS and P-521 verifiers, Tripwire, HashCover).
+- [shrincsnet/bitcoin-dev, branch 26-12-08-p2mr-shrincs-p521](https://github.com/shrincsnet/bitcoin-dev/tree/26-12-08-p2mr-shrincs-p521): the node (Bitcoin Core v32.1 + P2MR consensus and policy, SHRINCS and P-521 verifiers, Tripwire, HashCover).
 - [shrincsnet/rust-miniscript-dev, branch p2mr](https://github.com/shrincsnet/rust-miniscript-dev/tree/p2mr): `mr()` descriptors with SHRINCS, P-521 and secp256k1 hybrid keys, P2MR PSBT fields.
 - [shrincsnet/bdk-dev, branch feat/p2mr](https://github.com/shrincsnet/bdk-dev/tree/feat/p2mr): wallet support, SHRINCS, P-521 and secp256k1 hybrid signers, `p2mr_signet` example.
 - [shrincsnet/mempool, branch 26-12-08-p2mr-shrincs-p521](https://github.com/shrincsnet/mempool/tree/26-12-08-p2mr-shrincs-p521): the explorer (mempool v3.3.2 + P2MR decoding).
