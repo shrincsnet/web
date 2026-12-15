@@ -237,8 +237,8 @@ async function syncWallet(core) {
   for (let round = 0; round < 10; round++) {
     const coins = core.utxos().map((u) => { const [txid, vout] = u.outpoint.split(':'); return { txid, vout: Number(vout) }; });
     if (!coins.length) break;
-    const spends = await rpc('gettxspendingprevout', coins);
-    const missing = [...new Set(spends.map((x) => x.spendingtxid).filter((id) => id && !known.has(id)))];
+    const spent = await rpc('gettxspendingprevout', coins);
+    const missing = [...new Set(spent.map((x) => x.spendingtxid).filter((id) => id && !known.has(id)))];
     if (!missing.length) break;
     for (const id of missing) {
       known.add(id);
