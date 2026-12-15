@@ -366,5 +366,7 @@ SHRINCS signing in `wallet_send`:
 - Without `shrincs_counter`, the PQC signature is stateless (5,777 bytes), which is always safe.
 - With `shrincs_counter: N`, inputs use counters N, N+1, … Continue from `next_shrincs_counter` in the result.
 - Never pass a counter twice for one wallet. This applies even when `broadcast` is false: a counter is spent once it has signed.
+- `wallet_send` refuses a counter at or below one already found in the wallet's broadcast transactions, and signs nothing. `wallet_status` returns those counters as `shrincs_counters_seen` and the first one above them as `next_shrincs_counter`, for a caller that lost its state.
+- That check reads the chain and the mempool only. It cannot see a counter that signed with `broadcast` false or outside these tools, so when unsure, omit `shrincs_counter`.
 
 A wallet has counters 0–64 (65 stateful signatures).

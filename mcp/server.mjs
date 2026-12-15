@@ -30,7 +30,7 @@ const FAUCET_TOKEN = (() => {
   return process.env.FAUCET_TOKEN ?? '';
 })();
 const LLMS_FULL = readFileSync(process.env.LLMS_FULL ?? `${HERE}llms-full.txt`, 'utf8');
-const VERSION = '1.2.1';
+const VERSION = '1.2.2';
 const TREE_DEPTH = 64;
 const BACKUP_FORMAT = 'shrincsnet-wallet-backup';
 
@@ -230,6 +230,7 @@ async function syncWallet(core) {
     prevouts: t.vin.filter((v) => v.prevout).map((v) => ({ txid: v.txid, vout: v.vout, value: v.prevout.value, script_hex: v.prevout.scriptpubkey })),
   })));
   core.apply({ tip, txs: data });
+  const spends = txs.flatMap((t) => t.vin.map((v) => ({ txid: t.txid, witness: v.witness })));
   // The explorer indexes new mempool transactions a few seconds late. Ask the node which of the
   // wallet's coins its mempool already spends, and add those spends (and their change, which may
   // be spent in turn) so coin selection never builds on a coin that is already spent.
@@ -237,16 +238,47 @@ async function syncWallet(core) {
   for (let round = 0; round < 10; round++) {
     const coins = core.utxos().map((u) => { const [txid, vout] = u.outpoint.split(':'); return { txid, vout: Number(vout) }; });
     if (!coins.length) break;
-    const spends = await rpc('gettxspendingprevout', coins);
-    const missing = [...new Set(spends.map((x) => x.spendingtxid).filter((id) => id && !known.has(id)))];
+    const spent = await rpc('gettxspendingprevout', coins);
+    const missing = [...new Set(spent.map((x) => x.spendingtxid).filter((id) => id && !known.has(id)))];
     if (!missing.length) break;
     for (const id of missing) {
       known.add(id);
-      data.push({ hex: await rpc('getrawtransaction', id), block: null, block_time: null, seen: now, prevouts: [] });
+      const hex = await rpc('getrawtransaction', id);
+      data.push({ hex, block: null, block_time: null, seen: now, prevouts: [] });
+      spends.push(...(await rpc('decoderawtransaction', hex)).vin.map((v) => ({ txid: id, witness: v.txinwitness })));
     }
     core.apply({ tip, txs: data });
   }
-  return Number(height);
+  return { tip: Number(height), spends };
+}
+
+// The stateful SHRINCS counters this wallet has already signed with, as far as the network has
+// seen. A stateful signature names its one-time leaf (SHRINCS BIP 0.2.0, shrincs_verify): byte 0
+// is the leaf height (255 = stateless), then R (16 B) and the big-endian leaf index. In an
+// unbalanced tree of depth d, counter c < d signs at depth c + 1 with index 1, and counter d at
+// depth d with index 0; in a balanced tree the counter is the index. This cannot see a counter
+// that signed a transaction which was never broadcast.
+const SHRINCS_SIG_OFFSET = { pqc: 0, pqc_secp256k1: 0, hybrid: 132, hybrid_secp256k1: 196 }; // after P-521 / secp256k1 parts
+function shrincsCounterOf(sigHex, secrets) {
+  const sig = Buffer.from(sigHex ?? '', 'hex').subarray(SHRINCS_SIG_OFFSET[secrets.kind]);
+  if (!sig.length || sig[0] === 255) return null;
+  const [shape, treeDepth] = Buffer.from(secrets.structure, 'hex');
+  const depth = 255 - sig[0], indexSize = Math.ceil(Math.min(depth, 64) / 8);
+  if (sig.length < 17 + indexSize) return null;
+  const index = BigInt(`0x${sig.subarray(17, 17 + indexSize).toString('hex')}`);
+  if (shape === 1) return Number(index);
+  return index === 0n ? treeDepth : depth - 1;
+}
+// { used: Map(counter → first txid seen with it), next: the lowest counter above all of them }.
+function seenShrincsCounters(spends, secrets, shrincsPubkey) {
+  const used = new Map();
+  for (const { txid, witness } of spends) {
+    const sp = witness?.length ? scriptPath(witness) : null;
+    if (sp?.ver !== 0xc2 || !sp.script.includes(shrincsPubkey)) continue;
+    const c = shrincsCounterOf(witness[0], secrets);
+    if (c != null && !used.has(c)) used.set(c, txid);
+  }
+  return { used, next: used.size ? Math.max(...used.keys()) + 1 : 0 };
 }
 
 // What each leaf of each wallet kind signs with.
@@ -318,7 +350,7 @@ function buildServer(clientIp) {
     { name: 'shrincsnet', title: 'SHRINCSnet', version: VERSION, websiteUrl: 'https://shrincsnet.com' },
     { instructions: `SHRINCSnet is a custom Bitcoin signet running two post-quantum soft-fork proposals side by side. (1) The Delving Bitcoin design (from height 1): Pay-to-Merkle-Root (P2MR, witness v2, tb1z… addresses) with SHRINCS (PQC, leaf 0xc2) and P-521 Schnorr (ECC, leaf 0xc4) signatures, hybrid keys that add P-521 and secp256k1 signatures (0xc2 key types 0x03/0x07, 98-byte 0xc4 keys), and a Tripwire that disables leaf 0xc4. (2) HashCover (from height 1850): OP_CHECKSHRINCS / OP_CHECKSHRINCSVERIFY / OP_CHECKSHRINCSADD in BIP 342 tapscript, in Taproot script paths and in P2MR leaves of version 0xc0. network_info has both (proposals). The wallet tools build and sign Delving-style wallets; HashCover spends are signed outside (see network_info proposals.hashcover_signing) and can be checked with test_transaction. Test coins only; the code is unreviewed.
 Start with network_info. Typical flow: wallet_create → faucet_claim to its address → wait for a block (150 s) → wallet_status → wallet_send.
-SHRINCS signing is stateful: each stateful signature uses a one-time counter that must never be reused. wallet_send signs statelessly (larger, ~5.8 kB) unless you pass shrincs_counter; if you do, track next_shrincs_counter from the result yourself and never pass the same counter twice for one wallet.
+SHRINCS signing is stateful: each stateful signature uses a one-time counter that must never be reused. wallet_send signs statelessly (larger, ~5.8 kB) unless you pass shrincs_counter; if you do, track next_shrincs_counter from the result yourself and never pass the same counter twice for one wallet. If you lost track, wallet_status gives next_shrincs_counter from the wallet's broadcast transactions, and wallet_send refuses a counter that is already on chain; a counter that signed without broadcasting is invisible to both, so when unsure omit shrincs_counter.
 Limits: 2 requests per second per client IP (bursts of 20); over it you get HTTP 429, so call tools one at a time and retry after a short pause. Address data is cached for up to 10 s. Use wallet_status for your own wallet rather than repeated get_address calls; get_address and wallet_status list the 25 largest UTXOs and 10 newest transactions by default (raise utxo_limit / tx_limit, page with after_txid).
 Read the resource shrincsnet://docs/llms-full.txt for the consensus rules and APIs.` },
   ));
@@ -493,14 +525,18 @@ Returns the secrets: keep them and pass them to the other wallet_* tools (nothin
   }));
 
   server.registerTool('wallet_status', {
-    title: 'Wallet status', description: 'Address, descriptor, leaves, balance, the largest UTXOs and the newest transactions of a wallet.',
+    title: 'Wallet status', description: 'Address, descriptor, leaves, balance, the largest UTXOs and the newest transactions of a wallet. shrincs_counters_seen lists the stateful SHRINCS counters in this wallet\'s broadcast transactions and next_shrincs_counter is the first one above them (null: none left, sign statelessly); neither can see a counter that signed with broadcast false.',
     inputSchema: { secrets: SECRETS, utxo_limit: UTXO_LIMIT, tx_limit: TX_LIMIT }, annotations: ro,
   }, wrap(async ({ secrets, utxo_limit, tx_limit }) => {
     const core = openWallet(secrets);
     try {
-      const tip = await syncWallet(core);
+      const { tip, spends } = await syncWallet(core);
       const txs = core.transactions();
-      return { ...walletInfo(core, secrets), tip, balance_sats: core.balance(), ...capUtxos(core.utxos(), utxo_limit),
+      const info = walletInfo(core, secrets);
+      const seen = seenShrincsCounters(spends, secrets, info.shrincs_pubkey);
+      return { ...info, tip, balance_sats: core.balance(), ...capUtxos(core.utxos(), utxo_limit),
+        shrincs_counters_seen: [...seen.used.keys()].sort((a, b) => a - b),
+        next_shrincs_counter: seen.next < (info.stateful_capacity ?? 0) ? seen.next : null,
         tx_count: txs.length, transactions: txs.slice(0, tx_limit) };
     } finally { core.free(); }
   }));
@@ -509,7 +545,7 @@ Returns the secrets: keep them and pass them to the other wallet_* tools (nothin
     title: 'Send from wallet',
     description: `Build, sign, check against the node's rules and (by default) broadcast a payment.
 leaf "pqc" (0xc2): SHRINCS, plus P-521 (and secp256k1) for hybrid kinds; not affected by the Tripwire. leaf "ecc" (0xc4): P-521 (plus secp256k1 for *_secp256k1 kinds); small, not quantum-resistant, invalid once the Tripwire trips. wallet_status "leaves" shows the exact keys.
-Without shrincs_counter SHRINCS signs statelessly (5,777 B, always safe). With shrincs_counter N, inputs use counters N, N+1, … (548–1,563 B): never reuse a counter; continue from next_shrincs_counter.`,
+Without shrincs_counter SHRINCS signs statelessly (5,777 B, always safe). With shrincs_counter N, inputs use counters N, N+1, … (548–1,563 B): never reuse a counter; continue from next_shrincs_counter. A counter at or below one already in this wallet's broadcast transactions is refused; omitting shrincs_counter is the safe default.`,
     inputSchema: {
       secrets: SECRETS,
       to: ADDRESS,
@@ -517,7 +553,7 @@ Without shrincs_counter SHRINCS signs statelessly (5,777 B, always safe). With s
       send_all: z.boolean().default(false).describe('Send the whole balance, less the fee'),
       fee_rate: z.number().min(1).max(10_000).optional().describe('sat/vB; default: the explorer\'s half-hour estimate'),
       leaf: z.enum(['pqc', 'ecc']).default('pqc'),
-      shrincs_counter: z.number().int().min(0).max(TREE_DEPTH).optional().describe('First unused stateful SHRINCS counter (pqc only); omit for stateless'),
+      shrincs_counter: z.number().int().min(0).max(TREE_DEPTH).optional().describe('First unused stateful SHRINCS counter (pqc only); omit for stateless, which is the safe default'),
       broadcast: z.boolean().default(true).describe('false: return the signed transaction without broadcasting'),
     },
     annotations: { destructiveHint: true, openWorldHint: true },
@@ -527,7 +563,17 @@ Without shrincs_counter SHRINCS signs statelessly (5,777 B, always safe). With s
     if (leaf === 'ecc' && shrincs_counter != null) throw new UserError('shrincs_counter only applies to leaf "pqc"');
     const core = openWallet(secrets);
     try {
-      await syncWallet(core);
+      const { spends } = await syncWallet(core);
+      if (leaf === 'pqc' && shrincs_counter != null) {
+        // Refuse a counter at or below one this wallet has already signed with: signing twice
+        // with one counter leaks the one-time key, and the node cannot tell.
+        const seen = seenShrincsCounters(spends, secrets, core.keyInfo().shrincs_pubkey);
+        if (shrincs_counter < seen.next) {
+          throw new UserError(seen.used.has(shrincs_counter)
+            ? `shrincs_counter ${shrincs_counter} was already used by this wallet (transaction ${seen.used.get(shrincs_counter)}); signing with it again would leak the one-time key. Nothing was signed. Use shrincs_counter ${seen.next} or higher (see wallet_status next_shrincs_counter), or omit shrincs_counter to sign statelessly.`
+            : `shrincs_counter ${shrincs_counter} is below a counter this wallet has already used (${seen.next - 1}), so it may have signed before. Nothing was signed. Use shrincs_counter ${seen.next} or higher (see wallet_status next_shrincs_counter), or omit shrincs_counter to sign statelessly.`);
+        }
+      }
       fee_rate ??= Math.max(1, (await apiJson('/fees/recommended')).halfHourFee ?? 1);
       const counter = leaf === 'pqc' && shrincs_counter != null ? BigInt(shrincs_counter) : undefined;
       const built = core.build(to, BigInt(send_all ? 0 : amount_sats), send_all, fee_rate, leaf, counter);
