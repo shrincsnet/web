@@ -140,10 +140,9 @@
           <legend>Spend through</legend>
           <label><input type="radio" name="leaf" value="pqc" checked>
             <span><b>PQC leaf</b><small>SHRINCS signature, quantum-resistant</small></span></label>
-          <label><input type="radio" name="leaf" value="ecc" id="ecc-option">
+          <label><input type="radio" name="leaf" value="ecc">
             <span><b>ECC leaf</b><small>P-521 signature: small and cheap, not quantum-resistant</small></span></label>
         </fieldset>
-        <p class="msg error" id="ecc-tripped" hidden>The Tripwire is tripped: P-521 leaves can no longer be spent.</p>
         <p class="msg" id="send-msg" hidden></p>
         <button type="submit" class="primary">Review</button>
       </form>

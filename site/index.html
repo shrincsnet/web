@@ -22,7 +22,7 @@
 <meta property="og:image:alt" content="Bitcoin Post-Quantum Signet Test Network: a P2MR script tree with one SHRINCS leaf revealed">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="SHRINCSNET - Bitcoin Post-Quantum Signet Test Network">
-<meta name="twitter:description" content="Post Quantum Script Enabled. P2MR, SHRINCS, P-521 and the Tripwire on a live signet.">
+<meta name="twitter:description" content="Post Quantum Script Enabled. P2MR, SHRINCS, P-521 and HashCover on a live signet.">
 <meta name="twitter:image" content="https://shrincsnet.com/og-card.png">
 <style>
   :root {
@@ -219,13 +219,13 @@
   <div class="intro">
     <div class="chain" id="chain" aria-label="Next block and latest blocks"></div>
     <div class="chain-key"><span>fill = block weight used</span><span><i></i>contains P2MR transactions</span><span>blocks every ~150 s</span></div>
-    <div class="stat"><div>height <span id="tip">–</span></div><div>tripwire <span id="tw">–</span></div><div>peers <span id="peers">–</span></div><div>block interval <span>150 s</span></div><div>p2mr active from <span>1</span></div><div>hashcover active from <span>1850</span></div></div>
+    <div class="stat"><div>height <span id="tip">–</span></div><div>peers <span id="peers">–</span></div><div>block interval <span>150 s</span></div><div>p2mr active from <span>1</span></div><div>hashcover active from <span>1850</span></div></div>
     <h1>Bitcoin Post-Quantum Signet Test Network</h1>
     <p class="sub">Post Quantum Script Enabled</p>
     <p>A custom signet running <a href="#proposals">two post-quantum soft-fork proposals side by side</a> on one chain:</p>
     <ul class="props">
       <li><b><a href="https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338">The Delving Bitcoin design</a></b>: Pay-to-Merkle-Root outputs (witness v2) whose leaf versions check
-        <a href="https://github.com/bitcoin/bips/pull/2407">SHRINCS</a> and P-521 Schnorr signatures (with secp256k1 hybrids), plus a Tripwire that disables the ECC leaf version once P-521 is broken. Active from height 1.</li>
+        <a href="https://github.com/bitcoin/bips/pull/2407">SHRINCS</a> and P-521 Schnorr signatures (with secp256k1 hybrids). Active from height 1.</li>
       <li><b><a href="https://hashcover.org/">HashCover</a></b>: SHRINCS signature opcodes in tapscript (<code>OP_CHECKSHRINCS</code>), in Taproot and in
         P2MR leaves that run tapscript. Active from height 1850.</li>
     </ul>
@@ -239,7 +239,7 @@
   <section id="proposals">
     <h2>Two proposals, one chain</h2>
     <p>SHRINCSnet runs both proposals at once. They are separate soft forks with separate activation heights; a node built from the
-      <a href="https://github.com/shrincsnet/bitcoin-dev/tree/26-12-08-p2mr-shrincs-p521"><code>26-12-08-p2mr-shrincs-p521</code></a> branch enforces both.</p>
+      <a href="https://github.com/shrincsnet/bitcoin-dev/tree/hashcover"><code>hashcover</code></a> branch enforces both.</p>
     <table class="cmp">
       <colgroup><col class="w-cmp-label"><col class="w-cmp"><col class="w-cmp"></colgroup>
       <tr><th></th><th>Delving Bitcoin design</th><th>HashCover</th></tr>
@@ -258,9 +258,6 @@
       <tr><td>Large signatures</td>
         <td class="d">Stack elements up to 6000 bytes in <code>0xc2</code></td>
         <td class="d">Witness items over 520 bytes only in scripts with the opcodes; consumed, never copied; validation weight 75 (stateful) / 750 (stateless)</td></tr>
-      <tr><td>Tripwire</td>
-        <td class="d">Yes: once tripped, leaf <code>0xc4</code> (ECC only) is invalid</td>
-        <td class="d">No</td></tr>
       <tr><td>One-leaf trees</td>
         <td class="d">Anyone can spend (BIP 360 0.12)</td>
         <td class="d">The leaf runs (BIP 360 0.13.0)</td></tr>
@@ -275,14 +272,13 @@
       <tr><th>P2MR leaf version</th><th>Proposal</th><th>Rules</th></tr>
       <tr><td><code>0xc0</code></td><td class="d"><span class="tag hc">HashCover</span></td><td class="d">BIP 342 tapscript with <code>OP_CHECKSHRINCS*</code>, at every depth (a one-leaf tree included); from height 1850</td></tr>
       <tr><td><code>0xc2</code></td><td class="d"><span class="tag pqc">Delving</span></td><td class="d">PQC leaf: SHRINCS and its hybrids</td></tr>
-      <tr><td><code>0xc4</code></td><td class="d"><span class="tag ecc">Delving</span></td><td class="d">ECC leaf: P-521 (+ secp256k1); disabled by the Tripwire</td></tr>
+      <tr><td><code>0xc4</code></td><td class="d"><span class="tag ecc">Delving</span></td><td class="d">ECC leaf: P-521 (+ secp256k1)</td></tr>
       <tr><td>other</td><td class="d">—</td><td class="d">undefined: valid without running, non-standard</td></tr>
     </table>
     <ul class="props">
       <li><b>Mix them in one tree.</b> A single <code>tb1z…</code> output can hold a HashCover <code>0xc0</code> leaf next to a Delving <code>0xc2</code> leaf; each spend follows the rules of the leaf it reveals.</li>
       <li><b>Taproot too.</b> HashCover's opcodes also work in ordinary Taproot (witness v1) script paths, which run the same tapscript.</li>
       <li><b>The one difference.</b> HashCover's reference leaves <code>0xc2</code> and <code>0xc4</code> undefined; here they keep the Delving rules. Every other HashCover test vector (83 of 86) gives the reference result.</li>
-      <li><b>Tripwire.</b> It disables <code>0xc4</code> only. A <code>0xc0</code> leaf can be spent with secp256k1 keys alone, and keeps working after the Tripwire trips.</li>
       <li><b>Relay.</b> SHRINCSnet relays SHRINCS signatures in tapscripts that contain <code>OP_CHECKSHRINCS*</code> (witness items up to 5778 bytes). This is policy only: the HashCover BIP keeps Bitcoin Core's 80-byte limit.</li>
     </ul>
   </section>
@@ -312,8 +308,8 @@
       <colgroup><col class="w-repo"><col class="w-branch"><col></colgroup>
       <tr><th>Repository</th><th>Branch</th><th>What it adds</th></tr>
       <tr><td class="m"><a href="https://github.com/shrincsnet/bitcoin-dev">bitcoin-dev</a></td>
-        <td class="m"><a href="https://github.com/shrincsnet/bitcoin-dev/tree/26-12-08-p2mr-shrincs-p521">26-12-08-p2mr-shrincs-p521</a></td>
-        <td class="d">The node, Bitcoin Core v32.1 plus P2MR consensus and policy, SHRINCS and P-521 verifiers, the Tripwire, <code>-signetblocktime</code>, and HashCover (<code>OP_CHECKSHRINCS*</code>, tapscript P2MR leaves)</td></tr>
+        <td class="m"><a href="https://github.com/shrincsnet/bitcoin-dev/tree/hashcover">hashcover</a></td>
+        <td class="d">The node, Bitcoin Core v32.1 plus P2MR consensus and policy, SHRINCS and P-521 verifiers, <code>-signetblocktime</code>, and HashCover (<code>OP_CHECKSHRINCS*</code>, tapscript P2MR leaves)</td></tr>
       <tr><td class="m"><a href="https://github.com/shrincsnet/rust-miniscript-dev">rust-miniscript-dev</a></td>
         <td class="m"><a href="https://github.com/shrincsnet/rust-miniscript-dev/tree/p2mr">p2mr</a></td>
         <td class="d"><code>mr()</code> descriptors with SHRINCS, P-521 and secp256k1 hybrid keys (<code>hybrid(S,P,X)</code>, <code>p521(P,X)</code>), P2MR fields in PSBT (on miniscript 12.3.8)</td></tr>
@@ -322,7 +318,7 @@
         <td class="d">Wallet support: receive to and spend from P2MR; <code>bdk_shrincs</code> (follows the <a href="https://github.com/bitcoin/bips/pull/2407">SHRINCS BIP</a> draft 0.2.0) and <code>bdk_p521</code> signers, secp256k1 hybrid signing; a signet example</td></tr>
       <tr><td class="m"><a href="https://github.com/shrincsnet/mempool">mempool</a></td>
         <td class="m"><a href="https://github.com/shrincsnet/mempool/tree/26-12-08-p2mr-shrincs-p521">26-12-08-p2mr-shrincs-p521</a></td>
-        <td class="d">The explorer, mempool v3.3.2 plus P2MR: outputs, spends, script trees, every key type and signature part, the Tripwire API</td></tr>
+        <td class="d">The explorer, mempool v3.3.2 plus P2MR: outputs, spends, script trees, every key type and signature part</td></tr>
     </table>
   </section>
 
@@ -350,7 +346,7 @@ claude mcp add --transport http shrincsnet https://mcp.shrincsnet.com/mcp
     <table>
       <colgroup><col class="w-svc"><col></colgroup>
       <tr><th>Group</th><th>Tools</th></tr>
-      <tr><td>Chain</td><td class="m list">network_info, get_tip, get_block, get_recent_blocks, get_transaction, get_address, get_recent_p2mr_transactions, get_tripwire, get_mempool</td></tr>
+      <tr><td>Chain</td><td class="m list">network_info, get_tip, get_block, get_recent_blocks, get_transaction, get_address, get_recent_p2mr_transactions, get_mempool</td></tr>
       <tr><td>Node</td><td class="m list">decode_transaction, decode_script, test_transaction, validate_address, broadcast_transaction</td></tr>
       <tr><td>Faucet</td><td class="m list">faucet_info, faucet_claim</td></tr>
       <tr><td>Wallet</td><td class="m list">wallet_create, wallet_status, wallet_send, wallet_export_backup, wallet_import_backup</td></tr>
@@ -369,9 +365,9 @@ claude mcp add --transport http shrincsnet https://mcp.shrincsnet.com/mcp
 
   <section id="node">
     <h2>Run a node</h2>
-    <p>Build the <a href="https://github.com/shrincsnet/bitcoin-dev/tree/26-12-08-p2mr-shrincs-p521"><code>26-12-08-p2mr-shrincs-p521</code></a>
-      branch of <a href="https://github.com/shrincsnet/bitcoin-dev">shrincsnet/bitcoin-dev</a> (both proposals; HashCover since <a href="https://github.com/shrincsnet/bitcoin-dev/pull/2">PR #2</a>):</p>
-<pre>git clone -b 26-12-08-p2mr-shrincs-p521 https://github.com/shrincsnet/bitcoin-dev
+    <p>Build the <a href="https://github.com/shrincsnet/bitcoin-dev/tree/hashcover"><code>hashcover</code></a>
+      branch of <a href="https://github.com/shrincsnet/bitcoin-dev">shrincsnet/bitcoin-dev</a> (both proposals):</p>
+<pre>git clone -b hashcover https://github.com/shrincsnet/bitcoin-dev
 cd bitcoin-dev
 cmake -B build
 cmake --build build -j"$(nproc)"</pre>
@@ -388,10 +384,10 @@ testactivationheight=p2mr@1
 addnode=shrincsnet.com:38333</pre>
     <p>The node's wallet can pay to a P2MR address but cannot sign for one. To spend from P2MR, use the
       <a href="#wallet">BDK wallet</a> below, or the test signers in <code>test/functional/test_framework</code>:
-      <a href="https://github.com/shrincsnet/bitcoin-dev/blob/26-12-08-p2mr-shrincs-p521/contrib/p2mr/demo.py"><code>contrib/p2mr/demo.py</code></a> funds a P2MR output and
+      <a href="https://github.com/shrincsnet/bitcoin-dev/blob/hashcover/contrib/p2mr/demo.py"><code>contrib/p2mr/demo.py</code></a> funds a P2MR output and
       spends one through each key type: SHRINCS, SHRINCS + P-521, SHRINCS + P-521 + secp256k1, P-521 and P-521 + secp256k1:</p>
 <pre>contrib/p2mr/demo.py --cli="build/bin/bitcoin-cli -signet"</pre>
-    <p>New RPC: <code>getp2mrtripwireinfo</code>. <code>getdeploymentinfo</code> lists the <code>p2mr</code> and <code>hashcover</code>
+    <p><code>getdeploymentinfo</code> lists the <code>p2mr</code> and <code>hashcover</code>
       deployments. A node without HashCover still follows the chain (it is a soft fork) but does not check its rules: upgrade.</p>
   </section>
 
@@ -420,19 +416,19 @@ cargo run --release --example p2mr_signet -- --dir ./p2mr-signet spend --leaf ec
     <h2>Downloads</h2>
     <p>Prebuilt <code>bitcoind</code>, <code>bitcoin-cli</code>, <code>bitcoin-tx</code>, <code>bitcoin-util</code>,
       <code>bitcoin-wallet</code> and <code>bitcoin</code>, built with the depends system from commit
-      <a href="https://github.com/shrincsnet/bitcoin-dev/commit/52785a9"><code>52785a9</code></a>. No GUI.
+      <a href="https://github.com/shrincsnet/bitcoin-dev/commit/dd4b243"><code>dd4b243</code></a>. No GUI.
       Each archive includes a <code>bitcoin.conf</code> for this network. Not reproducible builds and not signed:
       check the hash against <a href="/downloads/SHA256SUMS">SHA256SUMS</a>, or build from source.</p>
     <table class="dl">
       <colgroup><col class="w-plat"><col></colgroup>
       <tr><th>Platform</th><th>File</th></tr>
-      <tr><td>Linux <code class="arch">x86_64</code><small>glibc 2.38+: Ubuntu 24.04, Debian 13, Fedora 39 or newer</small></td><td class="m"><a href="/downloads/shrincsnet-bitcoin-52785a9-x86_64-linux-gnu.tar.gz">shrincsnet-bitcoin-52785a9-x86_64-linux-gnu.tar.gz</a><small>20.3 MB</small><span class="sha">sha256 26d35b11cc5a2b6c8333292545bf6924bad00995a31043cf3abd8acae359e537</span></td></tr>
-      <tr><td>Linux <code class="arch">aarch64</code><small>arm64, glibc 2.38+: Raspberry Pi 4/5 (64-bit OS), Graviton, Ampere</small></td><td class="m"><a href="/downloads/shrincsnet-bitcoin-52785a9-aarch64-linux-gnu.tar.gz">shrincsnet-bitcoin-52785a9-aarch64-linux-gnu.tar.gz</a><small>19.3 MB</small><span class="sha">sha256 80d419e39647a87e3f3b6ca8cccd02d49de4adb8a28e22b804652c5240d3e3a3</span></td></tr>
-      <tr><td>Windows <code class="arch">x86_64</code><small>Windows 10 or 11, 64-bit</small></td><td class="m"><a href="/downloads/shrincsnet-bitcoin-52785a9-win64.zip">shrincsnet-bitcoin-52785a9-win64.zip</a><small>19.5 MB</small><span class="sha">sha256 2801ff0b7a2b3f7bdddd28e2c03e6823c5a01b1037fecc71bd1348b505c53c08</span></td></tr>
+      <tr><td>Linux <code class="arch">x86_64</code><small>glibc 2.38+: Ubuntu 24.04, Debian 13, Fedora 39 or newer</small></td><td class="m"><a href="/downloads/shrincsnet-bitcoin-dd4b243-x86_64-linux-gnu.tar.gz">shrincsnet-bitcoin-dd4b243-x86_64-linux-gnu.tar.gz</a><small>20.3 MB</small><span class="sha">sha256 3b982b4ddd5eae32d22cee032078b1ad994e4f4b66e24fb9ce5eb1cd15eec960</span></td></tr>
+      <tr><td>Linux <code class="arch">aarch64</code><small>arm64, glibc 2.38+: Raspberry Pi 4/5 (64-bit OS), Graviton, Ampere</small></td><td class="m"><a href="/downloads/shrincsnet-bitcoin-dd4b243-aarch64-linux-gnu.tar.gz">shrincsnet-bitcoin-dd4b243-aarch64-linux-gnu.tar.gz</a><small>19.3 MB</small><span class="sha">sha256 121e889d560fd508d3c23c82fd4f82b6eb0be33a5f6aae97dbb0dd9b34105e51</span></td></tr>
+      <tr><td>Windows <code class="arch">x86_64</code><small>Windows 10 or 11, 64-bit</small></td><td class="m"><a href="/downloads/shrincsnet-bitcoin-dd4b243-win64.zip">shrincsnet-bitcoin-dd4b243-win64.zip</a><small>19.5 MB</small><span class="sha">sha256 a9b05fdd67af83d7080b324055b1f593c3515316be96657a00a20dbe9df74041</span></td></tr>
     </table>
 <pre>sha256sum -c --ignore-missing SHA256SUMS
-tar xzf shrincsnet-bitcoin-52785a9-x86_64-linux-gnu.tar.gz
-cd shrincsnet-bitcoin-52785a9-x86_64-linux-gnu
+tar xzf shrincsnet-bitcoin-dd4b243-x86_64-linux-gnu.tar.gz
+cd shrincsnet-bitcoin-dd4b243-x86_64-linux-gnu
 bin/bitcoind -conf="$PWD/bitcoin.conf" -daemon</pre>
   </section>
 <!-- downloads:end -->
@@ -450,10 +446,7 @@ curl https://mempool.shrincsnet.com/api/address/&lt;tb1z...&gt;/txs
 curl https://mempool.shrincsnet.com/api/address/&lt;tb1z...&gt;/utxo
 
 <span class="c"># broadcast a raw transaction</span>
-curl -X POST --data-binary @tx.hex https://mempool.shrincsnet.com/api/tx
-
-<span class="c"># Tripwire status (relays getp2mrtripwireinfo)</span>
-curl https://mempool.shrincsnet.com/api/v1/p2mr/tripwire</pre>
+curl -X POST --data-binary @tx.hex https://mempool.shrincsnet.com/api/tx</pre>
 
     <h3>Faucet</h3>
     <p>Get a challenge, then find a <code>nonce</code> (string, at most 32 characters) such that
@@ -477,9 +470,9 @@ def solve(challenge, bits):
 
   <section id="rules">
     <h2>Consensus rules</h2>
-    <p>In addition to the usual signet rules: the Delving design (P2MR, leaf versions <code>0xc2</code>/<code>0xc4</code>, Tripwire) from height 1,
+    <p>In addition to the usual signet rules: the Delving design (P2MR, leaf versions <code>0xc2</code>/<code>0xc4</code>) from height 1,
       and HashCover (<code>OP_CHECKSHRINCS*</code>, tapscript leaves in P2MR) from height 1850. Specification:
-      <a href="https://github.com/shrincsnet/bitcoin-dev/blob/26-12-08-p2mr-shrincs-p521/doc/p2mr-pqc.md">doc/p2mr-pqc.md</a>.
+      <a href="https://github.com/shrincsnet/bitcoin-dev/blob/hashcover/doc/p2mr-pqc.md">doc/p2mr-pqc.md</a>.
       SHRINCS specification: <a href="https://github.com/bitcoin/bips/pull/2407">SHRINCS BIP, draft 0.2.0</a> (bitcoin/bips#2407).
       Design: <a href="https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338">Design for a Bitcoin cryptography upgrade</a> (Delving Bitcoin).
       HashCover: <a href="https://github.com/bitcoin/bips/compare/master...bitcoin-hashcover:bips:p2mr-checkshrincs">bip-checkshrincs</a> and its <a href="https://github.com/bitcoin-hashcover/bitcoin/tree/p2mr-checkshrincs">reference implementation</a>.</p>
@@ -505,15 +498,10 @@ def solve(challenge, bits):
           (P-521 key, then x-only secp256k1 key): a 64-byte BIP 340 signature of the sighash, then a P-521 signature of the
           sighash and that signature (196 bytes, 197 with a hash type), with <code>key_version</code> <code>0x06</code>.
           secp256k1 alone is not offered. Stack elements up to 520 bytes.</p></li>
-      <li><b>Tripwire.</b>
-        <p>A fixed P2MR output with two <code>&lt;K&gt; OP_CHECKSIG</code> leaves of version <code>0xc4</code>, where <code>K</code> is a P-521 key derived by hashing to the curve, so its private key is unknown. A block that spends it
-          trips the Tripwire; from the next block, any spend through leaf <code>0xc4</code> is invalid, P-521 + secp256k1 hybrid keys
-          included. Key type <code>0x07</code> (SHRINCS + P-521 + secp256k1) is in leaf <code>0xc2</code> and keeps working.
-          <a href="https://mempool.shrincsnet.com/address/tb1zd8qd9ha9sult899pgpjqd7lqwfnsjkta98djs533e084rcpuhhpqye7xhs">Tripwire address</a>.</p></li>
       <li><b>Leaf <code>0xc0</code>, HashCover tapscript (from height 1850).</b>
         <p>BIP 342 tapscript, as in a Taproot script path, at every depth of the tree including a one-leaf tree (BIP 360 0.13.0):
           secp256k1 x-only keys with <code>OP_CHECKSIG*</code>, SHRINCS keys with <code>OP_CHECKSHRINCS*</code>, the 520-byte element limit
-          and the validation weight budget. Not affected by the Tripwire.</p></li>
+          and the validation weight budget.</p></li>
       <li><b><code>OP_CHECKSHRINCS</code>, <code>OP_CHECKSHRINCSVERIFY</code>, <code>OP_CHECKSHRINCSADD</code> (from height 1850).</b>
         <p>In BIP 342 tapscript (Taproot and P2MR <code>0xc0</code>), redefining <code>OP_SUCCESS210</code>–<code>212</code> (<code>0xd2</code>–<code>0xd4</code>).
           A key is a bare 48-byte SHRINCS key (empty: fails; any other size: unknown type, succeeds). The signature is SHRINCS over the BIP 342
@@ -595,16 +583,11 @@ def solve(challenge, bits):
   })();
 
   async function refresh() {
-    const tip = document.getElementById('tip'), tw = document.getElementById('tw');
+    const tip = document.getElementById('tip');
     try {
       const r = await fetch('/api/blocks/tip/height');
       tip.textContent = r.ok ? Number(await r.text()).toLocaleString('en-US') : 'unavailable';
     } catch (e) { tip.textContent = 'unavailable'; }
-    try {
-      const t = await (await fetch('/api/p2mr/tripwire')).json();
-      tw.textContent = !t.supported ? 'unknown' : t.tripped ? 'tripped' : 'armed';
-      tw.className = t.tripped ? 'bad' : '';
-    } catch (e) { tw.textContent = 'unknown'; }
     const peers = document.getElementById('peers');
     try {
       const n = await (await fetch('/api/network')).json();

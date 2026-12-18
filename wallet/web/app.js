@@ -16,7 +16,6 @@ let vault = null;     // stored vault record
 let info = null;      // keyInfo()
 let syncTimer = null;
 let pending = null;   // { built, leaf, to }
-let tripped = false;
 // Transactions this page broadcast that the explorer has not indexed yet (it lags a few seconds).
 // They are fed to the wallet until the explorer lists them, so a quick second send never builds
 // on a coin the first one already spent. Kept for the tab's lifetime, including reloads.
@@ -207,9 +206,8 @@ async function sync() {
   syncing = true;
   $('sync-status').textContent = 'syncing…';
   try {
-    const [height, hash, txs, tw] = await Promise.all([
+    const [height, hash, txs] = await Promise.all([
       api('/blocks/tip/height'), api('/blocks/tip/hash'), addressTxs(info.address),
-      apiJson('/v1/p2mr/tripwire').catch(() => null),
     ]);
     const now = Math.floor(Date.now() / 1000);
     const data = {
@@ -231,7 +229,6 @@ async function sync() {
     savePending();
     if (!core) return;
     core.apply(data);
-    tripped = !!tw?.tripped;
     renderBalances();
     $('sync-status').textContent = `synced at height ${sats(height)}`;
   } catch (err) {
@@ -244,9 +241,6 @@ function renderBalances() {
   $('balance').textContent = btc(b.total);
   $('balance-detail').textContent = b.pending
     ? `${sats(b.confirmed)} sats confirmed · ${sats(b.pending)} sats pending` : `${sats(b.confirmed)} sats`;
-  $('ecc-option').disabled = tripped;
-  $('ecc-tripped').hidden = !tripped;
-  if (tripped && $('send-form').leaf.value === 'ecc') $('send-form').leaf.value = 'pqc';
 
   const list = core.transactions();
   const tbody = $('history');
@@ -289,7 +283,6 @@ async function review(e) {
   if (!WalletCore.isValidAddress(to)) return flash('send-msg', 'That is not a valid signet address.');
   if (!drain && !(amount >= 330)) return flash('send-msg', 'Enter an amount of at least 330 sats.');
   if (!(fee >= 1 && fee <= 10000)) return flash('send-msg', 'Enter a fee rate between 1 and 10000 sat/vB.');
-  if (leaf === 'ecc' && tripped) return flash('send-msg', 'The Tripwire is tripped: the P-521 leaf can no longer be spent.');
   try {
     await sync();
     const rec = await store.getState(info.shrincs_pubkey);
