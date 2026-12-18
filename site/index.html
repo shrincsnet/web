@@ -416,19 +416,19 @@ cargo run --release --example p2mr_signet -- --dir ./p2mr-signet spend --leaf ec
     <h2>Downloads</h2>
     <p>Prebuilt <code>bitcoind</code>, <code>bitcoin-cli</code>, <code>bitcoin-tx</code>, <code>bitcoin-util</code>,
       <code>bitcoin-wallet</code> and <code>bitcoin</code>, built with the depends system from commit
-      <a href="https://github.com/shrincsnet/bitcoin-dev/commit/52785a9"><code>52785a9</code></a>. No GUI.
+      <a href="https://github.com/shrincsnet/bitcoin-dev/commit/dd4b243"><code>dd4b243</code></a>. No GUI.
       Each archive includes a <code>bitcoin.conf</code> for this network. Not reproducible builds and not signed:
       check the hash against <a href="/downloads/SHA256SUMS">SHA256SUMS</a>, or build from source.</p>
     <table class="dl">
       <colgroup><col class="w-plat"><col></colgroup>
       <tr><th>Platform</th><th>File</th></tr>
-      <tr><td>Linux <code class="arch">x86_64</code><small>glibc 2.38+: Ubuntu 24.04, Debian 13, Fedora 39 or newer</small></td><td class="m"><a href="/downloads/shrincsnet-bitcoin-52785a9-x86_64-linux-gnu.tar.gz">shrincsnet-bitcoin-52785a9-x86_64-linux-gnu.tar.gz</a><small>20.3 MB</small><span class="sha">sha256 26d35b11cc5a2b6c8333292545bf6924bad00995a31043cf3abd8acae359e537</span></td></tr>
-      <tr><td>Linux <code class="arch">aarch64</code><small>arm64, glibc 2.38+: Raspberry Pi 4/5 (64-bit OS), Graviton, Ampere</small></td><td class="m"><a href="/downloads/shrincsnet-bitcoin-52785a9-aarch64-linux-gnu.tar.gz">shrincsnet-bitcoin-52785a9-aarch64-linux-gnu.tar.gz</a><small>19.3 MB</small><span class="sha">sha256 80d419e39647a87e3f3b6ca8cccd02d49de4adb8a28e22b804652c5240d3e3a3</span></td></tr>
-      <tr><td>Windows <code class="arch">x86_64</code><small>Windows 10 or 11, 64-bit</small></td><td class="m"><a href="/downloads/shrincsnet-bitcoin-52785a9-win64.zip">shrincsnet-bitcoin-52785a9-win64.zip</a><small>19.5 MB</small><span class="sha">sha256 2801ff0b7a2b3f7bdddd28e2c03e6823c5a01b1037fecc71bd1348b505c53c08</span></td></tr>
+      <tr><td>Linux <code class="arch">x86_64</code><small>glibc 2.38+: Ubuntu 24.04, Debian 13, Fedora 39 or newer</small></td><td class="m"><a href="/downloads/shrincsnet-bitcoin-dd4b243-x86_64-linux-gnu.tar.gz">shrincsnet-bitcoin-dd4b243-x86_64-linux-gnu.tar.gz</a><small>20.3 MB</small><span class="sha">sha256 3b982b4ddd5eae32d22cee032078b1ad994e4f4b66e24fb9ce5eb1cd15eec960</span></td></tr>
+      <tr><td>Linux <code class="arch">aarch64</code><small>arm64, glibc 2.38+: Raspberry Pi 4/5 (64-bit OS), Graviton, Ampere</small></td><td class="m"><a href="/downloads/shrincsnet-bitcoin-dd4b243-aarch64-linux-gnu.tar.gz">shrincsnet-bitcoin-dd4b243-aarch64-linux-gnu.tar.gz</a><small>19.3 MB</small><span class="sha">sha256 121e889d560fd508d3c23c82fd4f82b6eb0be33a5f6aae97dbb0dd9b34105e51</span></td></tr>
+      <tr><td>Windows <code class="arch">x86_64</code><small>Windows 10 or 11, 64-bit</small></td><td class="m"><a href="/downloads/shrincsnet-bitcoin-dd4b243-win64.zip">shrincsnet-bitcoin-dd4b243-win64.zip</a><small>19.5 MB</small><span class="sha">sha256 a9b05fdd67af83d7080b324055b1f593c3515316be96657a00a20dbe9df74041</span></td></tr>
     </table>
 <pre>sha256sum -c --ignore-missing SHA256SUMS
-tar xzf shrincsnet-bitcoin-52785a9-x86_64-linux-gnu.tar.gz
-cd shrincsnet-bitcoin-52785a9-x86_64-linux-gnu
+tar xzf shrincsnet-bitcoin-dd4b243-x86_64-linux-gnu.tar.gz
+cd shrincsnet-bitcoin-dd4b243-x86_64-linux-gnu
 bin/bitcoind -conf="$PWD/bitcoin.conf" -daemon</pre>
   </section>
 <!-- downloads:end -->
