@@ -8,8 +8,8 @@ ExecStart=/usr/bin/python3 -I /opt/p2mr-feed/p2mr-feed.py
 DynamicUser=yes
 RuntimeDirectory=p2mr-feed
 RuntimeDirectoryMode=0755
-Environment=OUT=/run/p2mr-feed/p2mr-recent.json
-LoadCredential=rpcpass:/etc/mempool/rpcpass
+Environment=OUT=/run/p2mr-feed/p2mr-recent.json RPC_USER=feed
+LoadCredential=rpcpass:/etc/shrincsnet/rpcpass-feed
 Restart=always
 RestartSec=10
 ProtectSystem=strict

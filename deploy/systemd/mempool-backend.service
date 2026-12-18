@@ -11,6 +11,12 @@ Environment=MEMPOOL_CONFIG_FILE=/etc/mempool/mempool-config.json
 ExecStart=/usr/local/bin/node --max-old-space-size=1024 dist/index.js
 Restart=on-failure
 RestartSec=10
+# Same baseline as bitcoind.service. /opt/mempool/backend (cache) stays writable.
+NoNewPrivileges=true
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
 
 [Install]
 WantedBy=multi-user.target

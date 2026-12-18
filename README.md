@@ -3,8 +3,8 @@
 Source for the services behind [shrincsnet.com](https://shrincsnet.com), a custom Bitcoin
 signet running two post-quantum soft-fork proposals side by side: the
 [Delving Bitcoin design](https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338)
-(Pay-to-Merkle-Root outputs, witness v2, with SHRINCS and P-521 Schnorr leaf versions and a
-Tripwire that disables the ECC leaf version once P-521 is broken), from height 1, and
+(Pay-to-Merkle-Root outputs, witness v2, with SHRINCS and P-521 Schnorr leaf versions), from
+height 1, and
 [HashCover](https://hashcover.org/) (`OP_CHECKSHRINCS*` in tapscript, in Taproot and in P2MR
 leaves of version 0xc0), from height 1850.
 
@@ -23,7 +23,7 @@ leaves of version 0xc0), from height 1850.
 | Explorer + REST API | https://mempool.shrincsnet.com | [shrincsnet/mempool](https://github.com/shrincsnet/mempool/tree/26-12-08-p2mr-shrincs-p521) |
 | Electrum | `ssl://electrs.shrincsnet.com:50002` | [mempool/electrs](https://github.com/mempool/electrs) (full index; `deploy/systemd/mempool-electrs.service`) |
 | Electrum over WebSocket | `wss://shrincsnet.com/electrum-websocket` | same mempool/electrs, bridged by [websocat](https://github.com/vi/websocat) 1.14.2 (`deploy/systemd/electrs-ws.service`) |
-| Seed node (P2P) | `shrincsnet.com:38333` | [shrincsnet/bitcoin-dev](https://github.com/shrincsnet/bitcoin-dev/tree/26-12-08-p2mr-shrincs-p521) |
+| Seed node (P2P) | `shrincsnet.com:38333` | [shrincsnet/bitcoin-dev](https://github.com/shrincsnet/bitcoin-dev/tree/hashcover) |
 
 Related libraries: [shrincsnet/bdk-dev](https://github.com/shrincsnet/bdk-dev/tree/feat/p2mr)
 and [shrincsnet/rust-miniscript-dev](https://github.com/shrincsnet/rust-miniscript-dev/tree/p2mr).
@@ -146,11 +146,15 @@ completed request for 5 minutes) or falls more than 5 blocks behind the node.
 
 No credentials are in this repository. The services read them at runtime:
 
-- **bitcoind RPC**: `rpcauth=` lines are removed from `deploy/config/bitcoin.conf`. Generate your
-  own with `share/rpcauth/rpcauth.py` from the bitcoin source tree.
-- **mempool-electrs**: bitcoind RPC `user:password` in `/etc/mempool-electrs/signet/.cookie`
+- **bitcoind RPC**: `rpcauth=` lines are removed from `deploy/config/bitcoin.conf`. Generate one
+  per user (`faucet`, `explorer`, `electrs`, `mcp`, `feed`) with `share/rpcauth/rpcauth.py` from the
+  bitcoin source tree. Each user has an `rpcwhitelist` in that file with only the calls its service
+  makes; none of them can reach the signer or faucet wallet except `faucet` (its eight calls). When
+  a service starts using a new RPC, add it to that user's line, or the call fails with HTTP 403.
+- **mempool-electrs**: bitcoind RPC `electrs:password` in `/etc/mempool-electrs/signet/.cookie`
   (`root:mempool-electrs`, 0640), read at runtime instead of passed on the command line.
-- **MCP server and feed**: RPC password via systemd `LoadCredential=rpcpass:...`.
+- **MCP server and feed**: RPC users `mcp` and `feed`; passwords via systemd
+  `LoadCredential=rpcpass:/etc/shrincsnet/rpcpass-{mcp,feed}` (root, 0600).
 - **Faucet**: `RPC_PASSWORD` and `HMAC_SECRET` from `/etc/p2mr-faucet/faucet.env` (template only here).
 - **Block signer**: the signing key lives in bitcoind's `signer` wallet and never leaves the node.
 - **mempool backend config** is not included; see the mempool repo's `mempool-config.sample.json`.

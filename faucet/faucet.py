@@ -3,7 +3,7 @@
 
 Config comes from environment variables (see /etc/p2mr-faucet/faucet.env).
 Anti-abuse: a hashcash-style proof of work solved in the browser, plus
-per-IP and per-address cooldowns and a per-IP daily cap, kept in SQLite.
+per-IP and per-address cooldowns, a per-IP daily cap and a daily cap over all claims, kept in SQLite.
 """
 import base64
 import hashlib
@@ -30,6 +30,9 @@ MAX_SATS = int(E.get("MAX_SATS", "100000000"))
 MIN_SATS = int(E.get("MIN_SATS", "10000"))
 COOLDOWN = int(E.get("COOLDOWN_SECS", "900"))
 DAILY_CAP = int(E.get("DAILY_CAP_SATS", "500000000"))
+# Over all claimants: bounds what many addresses (a botnet, or visitors of a page that calls the
+# MCP server) can take in a day, whatever the per-IP limits allow. 0 disables it.
+GLOBAL_DAILY_CAP = int(E.get("GLOBAL_DAILY_CAP_SATS", "100000000000"))
 POW_BITS = int(E.get("POW_BITS", "18"))
 CHALLENGE_TTL = 600
 TRUST_PROXY = E.get("TRUST_PROXY", "0") == "1"
@@ -155,6 +158,11 @@ def claim(ip, address, sats, challenge, nonce, trusted=False):
                                  (ip, now - 86400)).fetchone()[0]
             if spent + sats > DAILY_CAP:
                 raise ValueError(f"daily limit reached ({DAILY_CAP / 1e8:g} sBTC per 24h)")
+            if GLOBAL_DAILY_CAP:
+                total = conn.execute("SELECT COALESCE(SUM(sats),0) FROM claims WHERE ts>?",
+                                     (now - 86400,)).fetchone()[0]
+                if total + sats > GLOBAL_DAILY_CAP:
+                    raise ValueError("the faucet has given out its limit for the last 24 hours; try again later")
             rowid = conn.execute("INSERT INTO claims VALUES (?,?,?,?,NULL)",
                                  (now, ip, address, sats)).lastrowid
             conn.commit()  # reservation: parallel claims see it before sendtoaddress
@@ -211,7 +219,8 @@ def info():
         "sats_24h": day[1],
         "recent": [{"ts": t, "address": a[:10] + "…" + a[-6:], "sats": s, "txid": x} for t, a, s, x in rows],
         "limits": {"default_sats": DEFAULT_SATS, "max_sats": MAX_SATS, "min_sats": MIN_SATS,
-                   "cooldown_secs": COOLDOWN, "daily_cap_sats": DAILY_CAP},
+                   "cooldown_secs": COOLDOWN, "daily_cap_sats": DAILY_CAP,
+                   "global_daily_cap_sats": GLOBAL_DAILY_CAP},
         "network": {"signetchallenge": SIGNET_CHALLENGE, "seed_node": SEED_NODE,
                     "signetblocktime": 150, "p2mr_activation": "p2mr@1"},
     }
