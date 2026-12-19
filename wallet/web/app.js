@@ -5,6 +5,7 @@ const TREE_DEPTH = 64;          // unbalanced SHRINCS tree: 65 stateful signatur
 const EXPLORER = 'https://mempool.shrincsnet.com';
 const FAUCET = 'https://faucet.shrincsnet.com';
 const SYNC_MS = 30_000;
+const HASHCOVER_ACTIVATION_HEIGHT = 1850;
 
 const $ = (id) => document.getElementById(id);
 const show = (id) => { for (const v of document.querySelectorAll('.view')) v.hidden = v.id !== id; };
@@ -62,14 +63,24 @@ function checkPassphrase(p1, p2) {
 
 // ---- create / restore / unlock -----------------------------------------------------------------
 
+function updateProposal() {
+  const hashcover = $('create-form').proposal.value === 'hashcover';
+  $('delving-options').hidden = hashcover;
+  $('delving-options').disabled = hashcover;
+}
+
 async function createWallet(e) {
   e.preventDefault();
-  const kind = new FormData(e.target).get('kind');
+  const form = new FormData(e.target);
+  const kind = form.get('proposal') === 'hashcover' ? 'hashcover' : form.get('kind');
   const p1 = $('create-pass').value, p2 = $('create-pass2').value;
   const problem = checkPassphrase(p1, p2);
   if (problem) return flash('create-msg', problem);
   const button = e.submitter; busy(button, true, 'Generating keys…');
   try {
+    if (kind === 'hashcover' && !(Number(await api('/blocks/tip/height')) >= HASHCOVER_ACTIVATION_HEIGHT)) {
+      throw new Error('HashCover is not active at the current SHRINCSnet block height.');
+    }
     const secrets = newSecrets(kind, TREE_DEPTH,
       crypto.getRandomValues(new Uint8Array(48)), crypto.getRandomValues(new Uint8Array(64)));
     const w = new WalletCore(secrets);
@@ -82,6 +93,7 @@ async function createWallet(e) {
     await store.requestPersistence();
     core = w; info = k;
     $('create-form').reset();
+    updateProposal();
     openWallet();
     $('backup-nag').hidden = false;
   } catch (err) {
@@ -112,11 +124,13 @@ async function restoreWallet(e) {
     const secrets = await store.decryptSecrets(backup, pass);
     const w = new WalletCore(secrets);
     const k = w.keyInfo();
-    if (k.shrincs_pubkey !== backup.shrincs_pubkey) throw new Error('The backup does not match its own keys.');
+    if (k.shrincs_pubkey !== backup.shrincs_pubkey || k.address !== backup.address) {
+      throw new Error('The backup does not match its own keys.');
+    }
     // A restored key may have signed after the backup was made: stateless only, unless this
     // device already tracks it (then its own record stays authoritative).
     await store.registerKey(k.shrincs_pubkey, null, 'restored');
-    vault = backup;
+    vault = { ...backup, kind: secrets.kind, structure: secrets.structure };
     await store.saveVault(vault);
     await store.requestPersistence();
     core = w; info = k;
@@ -134,6 +148,7 @@ async function unlock(e) {
     const secrets = await store.decryptSecrets(vault, $('unlock-pass').value);
     core = new WalletCore(secrets);
     info = core.keyInfo();
+    vault = { ...vault, kind: secrets.kind, structure: secrets.structure };
     $('unlock-pass').value = '';
     openWallet();
   } catch (err) {
@@ -157,8 +172,12 @@ function openWallet() {
   $('address').textContent = info.address;
   $('address-link').href = `${EXPLORER}/address/${info.address}`;
   $('faucet-link').href = `${FAUCET}/?address=${info.address}`;
-  $('kind-label').textContent = vault.kind === 'hybrid'
-    ? 'hybrid(SHRINCS, P-521) leaf + P-521 leaf' : 'SHRINCS leaf + P-521 leaf';
+  $('kind-label').textContent = info.hashcover ? 'HashCover · SHRINCS tapscript (0xc0)'
+    : vault.kind.startsWith('hybrid') ? 'Delving Bitcoin · hybrid PQC leaf + ECC leaf'
+    : 'Delving Bitcoin · SHRINCS leaf + ECC leaf';
+  $('spending-leaves').hidden = info.hashcover;
+  $('send-form').leaf.value = 'pqc';
+  $('ecc-tripped').hidden = true;
   $('descriptor').textContent = info.descriptor;
   renderState();
   sync();
@@ -226,7 +245,8 @@ async function sync() {
     const listed = new Set(txs.map((t) => t.txid));
     for (const [txid, p] of ownPending) {
       if (listed.has(txid) || now - p.at > 3600) ownPending.delete(txid);
-      else data.txs.push({ hex: p.hex, block: null, block_time: null, seen: now, prevouts: [] });
+      // Prefer explorer mempool entries over unindexed local transactions and their descendants.
+      else data.txs.push({ hex: p.hex, block: null, block_time: null, seen: now - 1, local_pending: true, prevouts: [] });
     }
     savePending();
     if (!core) return;
@@ -244,9 +264,9 @@ function renderBalances() {
   $('balance').textContent = btc(b.total);
   $('balance-detail').textContent = b.pending
     ? `${sats(b.confirmed)} sats confirmed · ${sats(b.pending)} sats pending` : `${sats(b.confirmed)} sats`;
-  $('ecc-option').disabled = tripped;
-  $('ecc-tripped').hidden = !tripped;
-  if (tripped && $('send-form').leaf.value === 'ecc') $('send-form').leaf.value = 'pqc';
+  $('ecc-option').disabled = info.hashcover || tripped;
+  $('ecc-tripped').hidden = info.hashcover || !tripped;
+  if ($('ecc-option').disabled && $('send-form').leaf.value === 'ecc') $('send-form').leaf.value = 'pqc';
 
   const list = core.transactions();
   const tbody = $('history');
@@ -282,7 +302,7 @@ async function review(e) {
   flash('send-msg', '');
   const f = e.target;
   const to = f.to.value.trim();
-  const leaf = f.leaf.value;
+  const leaf = info.hashcover ? 'pqc' : f.leaf.value;
   const drain = f.drain.checked;
   const amount = drain ? 0 : Math.round(Number(f.amount.value));
   const fee = Number(f.fee.value);
@@ -293,10 +313,14 @@ async function review(e) {
   try {
     await sync();
     const rec = await store.getState(info.shrincs_pubkey);
-    const next = leaf === 'pqc' && rec && rec.next !== null ? BigInt(rec.next) : undefined;
+    const next = leaf === 'pqc' && rec && rec.next !== null && rec.next < info.stateful_capacity
+      ? BigInt(rec.next) : undefined;
     const built = core.build(to, BigInt(amount), drain, fee, leaf, next);
-    pending = { built, leaf, to };
-    const plus = vault.kind === 'hybrid' ? ' plus a 133-byte P-521 signature' : '';
+    pending = { built, leaf, nextCounter: next === undefined ? null : Number(next) };
+    const plus = vault.kind.startsWith('hybrid') ? ' plus the classical signature(s)' : '';
+    const leafLabel = info.hashcover ? 'HashCover · SHRINCS tapscript (0xc0)'
+      : leaf === 'ecc' ? 'P-521 (ECC, leaf version 0xc4)'
+      : vault.kind.startsWith('hybrid') ? 'Hybrid (PQC, leaf version 0xc2)' : 'SHRINCS (PQC, leaf version 0xc2)';
     const sig = leaf === 'ecc' ? 'P-521 Schnorr, 132 bytes per input'
       : next === undefined ? `SHRINCS stateless, ${sats(shrincsSignatureSize(vault.structure, undefined))} bytes per input${plus}`
       : `SHRINCS stateful, from ${sats(shrincsSignatureSize(vault.structure, next))} bytes per input${plus} (uses ${built.inputs} of the remaining stateful signatures)`;
@@ -305,7 +329,7 @@ async function review(e) {
       <tr><td>Amount</td><td class="m">${sats(drain ? built.amount : amount)} sats${drain ? ' <small>everything, less the fee</small>' : ''}</td></tr>
       <tr><td>Fee</td><td class="m">${sats(built.fee)} sats <small>at ${built.fee_rate} sat/vB, about ${sats(built.est_vsize)} vB</small></td></tr>
       <tr><td>Inputs</td><td class="m">${built.inputs}</td></tr>
-      <tr><td>Spending leaf</td><td>${leaf === 'ecc' ? 'P-521 (ECC, leaf version 0xc4)' : (vault.kind === 'hybrid' ? 'hybrid SHRINCS + P-521 (PQC, 0xc2)' : 'SHRINCS (PQC, leaf version 0xc2)')}<small>${sig}</small></td></tr>`;
+      <tr><td>Spending leaf</td><td>${leafLabel}<small>${sig}</small></td></tr>`;
     $('review').hidden = false;
     $('send-form').hidden = true;
   } catch (err) {
@@ -319,17 +343,34 @@ function hideReview() {
 
 async function confirmSend() {
   if (!pending) return;
+  const review = pending;
+  const wallet = core;
+  const keys = info;
   const button = $('confirm-send');
   busy(button, true, 'Signing…');
   flash('review-msg', '');
   try {
     let reserved = [];
-    if (pending.leaf === 'pqc') {
+    if (review.leaf === 'pqc') {
       // Record the counters as used, on disk, BEFORE signing with them.
-      reserved = await store.reserveCounters(info.shrincs_pubkey, pending.built.inputs, info.stateful_capacity);
+      reserved = await store.reserveCounters(keys.shrincs_pubkey, review.built.inputs, keys.stateful_capacity,
+        keys.hashcover ? review.nextCounter : undefined);
+    }
+    if (wallet !== core || review !== pending) return;
+    if (reserved === null) {
+      hideReview();
+      flash('send-msg', 'Signing state changed after review. Review the transaction again to update the fee.');
+      await renderState();
+      return;
     }
     const aux = crypto.getRandomValues(new Uint8Array(32));
-    const signed = core.sign(pending.built.psbt, pending.leaf, BigUint64Array.from(reserved.map(BigInt)), aux);
+    const signed = wallet.sign(review.built.psbt, review.leaf, BigUint64Array.from(reserved.map(BigInt)), aux);
+    if (keys.hashcover && signed.vsize > review.built.est_vsize) {
+      hideReview();
+      flash('send-msg', 'The signed transaction exceeded its estimated size. Review the transaction again.');
+      await renderState();
+      return;
+    }
     await renderState();
     busy(button, true, 'Broadcasting…');
     const txid = (await api('/tx', { method: 'POST', body: signed.tx_hex })).trim();
@@ -366,6 +407,8 @@ async function deleteWallet() {
 
 async function main() {
   await init();
+  $('proposal-options').addEventListener('change', updateProposal);
+  updateProposal();
   $('create-form').addEventListener('submit', createWallet);
   $('restore-form').addEventListener('submit', restoreWallet);
   $('unlock-form').addEventListener('submit', unlock);

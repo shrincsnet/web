@@ -75,11 +75,14 @@ export async function registerKey(pubkey, next, reason) {
 
 // Reserves up to `count` stateful counters below `capacity`, durably, under a cross-tab lock.
 // Resolves with the reserved counters (possibly empty: sign statelessly) only after the new state
-// has been committed to disk. The caller must then sign with exactly these counters.
-export async function reserveCounters(pubkey, count, capacity) {
+// has been committed to disk. With an expected next counter, null means the review is stale
+// and nothing was reserved. Omit expectedNext to reserve against the current state.
+export async function reserveCounters(pubkey, count, capacity, expectedNext) {
   const work = () => tx('shrincs_state', 'readwrite', async (s) => {
     const rec = await req(s.get(pubkey));
-    if (!rec || rec.next === null || rec.next >= capacity) return [];
+    const current = rec && rec.next !== null && rec.next < capacity ? rec.next : null;
+    if (expectedNext !== undefined && current !== expectedNext) return null;
+    if (current === null) return [];
     const counters = [];
     for (let c = rec.next; c < capacity && counters.length < count; c++) counters.push(c);
     const next = rec.next + counters.length;
