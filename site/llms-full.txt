@@ -61,17 +61,17 @@ HashCover: https://hashcover.org/ · BIP draft bip-checkshrincs: https://github.
 | | Delving Bitcoin design | HashCover |
 |---|---|---|
 | Where it runs | P2MR (witness v2) leaf versions 0xc2 (PQC) and 0xc4 (ECC) | BIP 342 tapscript (leaf version 0xc0): Taproot script paths (witness v1) and P2MR leaves |
-| Signature check | `OP_CHECKSIG` with typed keys (0x01 SHRINCS, 0x03 SHRINCS+P-521, 0x07 SHRINCS+P-521+secp256k1) or P-521 (+secp256k1) keys in 0xc4 | new opcodes `OP_CHECKSHRINCS` / `OP_CHECKSHRINCSVERIFY` / `OP_CHECKSHRINCSADD` (0xd2–0xd4) with bare 48-byte SHRINCS keys; hybrids are scripts (`<k1> OP_CHECKSIGVERIFY <shrincs> OP_CHECKSHRINCS`) |
-| Signature message | BIP 342 sighash, `key_version` = key type, SHRINCS context empty, hash type byte mandatory | BIP 342 sighash, `key_version` 0x03, SHRINCS context `"bitcoin/tapscript"`, hash type byte optional |
+| Signature check | `OP_CHECKSIG` with typed keys (0x01 SHRINCS, 0x03 SHRINCS+P-521, 0x07 SHRINCS+P-521+secp256k1) or P-521 (+secp256k1) keys in 0xc4 | new opcodes `OP_CHECKSHRINCS` / `OP_CHECKSHRINCSVERIFY` / `OP_CHECKSHRINCSADD` (0xd2–0xd4) with bare 48-byte SHRINCS keys; from height 6990 also 66-byte P-521 keys in `OP_CHECKSIG*` (bip-p521-tapscript); hybrids are scripts (`<k1> OP_CHECKSIGVERIFY <p521> OP_CHECKSIGVERIFY <shrincs> OP_CHECKSHRINCS`) |
+| Signature message | BIP 342 sighash, `key_version` = key type, SHRINCS context empty, hash type byte mandatory | BIP 342 sighash, `key_version` 0x03 (SHRINCS) or 0x04 (P-521), SHRINCS context `"bitcoin/tapscript"`, hash type byte optional |
 | Large signatures | stack elements up to 6000 bytes in 0xc2 | witness items over 520 bytes only in scripts that contain the opcodes; consumed, never copied; weight 75 (stateful) / 750 (stateless) |
 | One-leaf trees | anyone can spend | the leaf runs |
-| Active from | height 1 | height 1850 (built into the node for this signet challenge) |
+| Active from | height 1 | height 1850; P-521 keys from height 6990 (both built into the node for this signet challenge) |
 
-How both run on one chain: both use P2MR as witness v2 with the same output, tree and control block, and split the leaf versions. In a P2MR output, leaf **0xc0 is HashCover** (tapscript with `OP_CHECKSHRINCS*`, from height 1850), leaf **0xc2 is the Delving PQC leaf**, leaf **0xc4 is the Delving ECC leaf**. One output can mix leaves of both. HashCover's opcodes also work in Taproot script paths. The one difference from HashCover's reference: it leaves 0xc2 and 0xc4 undefined, while here they keep the Delving rules.
+How both run on one chain: both use P2MR as witness v2 with the same output, tree and control block, and split the leaf versions. In a P2MR output, leaf **0xc0 is HashCover** (tapscript with `OP_CHECKSHRINCS*`, from height 1850), leaf **0xc2 is the Delving PQC leaf**, leaf **0xc4 is the Delving ECC leaf**. One output can mix leaves of both. HashCover's opcodes and P-521 keys also work in Taproot script paths. The one difference from HashCover's reference: it leaves 0xc2 and 0xc4 undefined, while here they keep the Delving rules.
 
 ## Consensus rules
 
-These apply in addition to the usual signet rules: the Delving design (P2MR, leaf versions 0xc2/0xc4) from height 1, HashCover (`OP_CHECKSHRINCS*`, leaf version 0xc0 in P2MR) from height 1850.
+These apply in addition to the usual signet rules: the Delving design (P2MR, leaf versions 0xc2/0xc4) from height 1, HashCover (`OP_CHECKSHRINCS*`, leaf version 0xc0 in P2MR) from height 1850, and P-521 keys in tapscript from height 6990.
 
 ### Output
 
@@ -122,7 +122,7 @@ BIP 342 with P-521 in place of secp256k1:
 
 ### Leaf version 0xc0: HashCover tapscript (from height 1850)
 
-BIP 342 tapscript, exactly as in a Taproot script path, at every depth of the tree including a one-leaf tree (BIP 360 0.13.0): secp256k1 x-only keys with `OP_CHECKSIG*`, SHRINCS keys with `OP_CHECKSHRINCS*`, the 520-byte element limit (lifted for scripts with `OP_CHECKSHRINCS*`, see below) and the validation weight budget. Before height 1850 it is an undefined leaf version.
+BIP 342 tapscript, exactly as in a Taproot script path, at every depth of the tree including a one-leaf tree (BIP 360 0.13.0): secp256k1 x-only keys with `OP_CHECKSIG*`, SHRINCS keys with `OP_CHECKSHRINCS*`, the 520-byte element limit (lifted for scripts with `OP_CHECKSHRINCS*`, see below) and the validation weight budget. From height 6990 also P-521 keys in `OP_CHECKSIG*` (below). Before height 1850 it is an undefined leaf version.
 
 ### OP_CHECKSHRINCS, OP_CHECKSHRINCSVERIFY, OP_CHECKSHRINCSADD (from height 1850)
 
@@ -133,6 +133,17 @@ HashCover's BIP draft bip-checkshrincs, in BIP 342 tapscript (Taproot script pat
 - Validation weight per non-empty signature to a 48-byte key: 750 if the first byte is 255, else 75 (BIP 340 is 50).
 - Large elements: if a tapscript contains one of the opcodes anywhere (even in an unexecuted branch), initial witness items may exceed 520 bytes. No opcode may copy or produce such an element (`OP_DUP`, `OP_2DUP`, `OP_3DUP`, `OP_OVER`, `OP_2OVER`, `OP_PICK`, `OP_TUCK`, `OP_IFDUP` fail on one); moves (`OP_SWAP`, `OP_ROT`, `OP_ROLL`, alt stack…) and consumption (hashing, `OP_EQUAL`, `OP_DROP`, the opcodes) are allowed; the final stack element must not be one.
 - Not in leaf versions 0xc2/0xc4: there 0xd2–0xd4 remain OP_SUCCESSx.
+
+### P-521 keys in OP_CHECKSIG, OP_CHECKSIGVERIFY, OP_CHECKSIGADD (from height 6990)
+
+[bip-p521-tapscript](https://github.com/rbitcoin-org/bips/blob/p521-tapscript/bip-p521-tapscript.md), in BIP 342 tapscript (Taproot script paths and P2MR 0xc0 leaves). BIP 342 treats a key that is neither empty nor 32 bytes as an unknown type; a **66-byte** key is now a P-521 key:
+
+- Key: packed66 of [bip-p521-schnorr](https://github.com/rbitcoin-org/bips/blob/p521-tapscript/bip-p521-schnorr.md): x big-endian in 66 bytes, bit 7 of byte 0 is the parity of y, bits 6–1 must be zero (so byte 0 is 0x00, 0x01, 0x80 or 0x81). A key that is not a point fails the script only when the signature is non-empty. 67- and 133-byte (SEC1) encodings stay unknown key types.
+- Signature: 132 bytes `r ‖ s` (r a packed66 point, s < n), or 133 with a hash type byte (0x00 is invalid; undefined hash types fail as in BIP 341). It signs the BIP 342 signature hash with `key_version` **0x04**. Verification: `s·G = R + e·P` with `e = int(SHAKE256-expand("schnorr/challenge", r, pk, msg)) mod n` (libp521/v4 framing). An invalid non-empty signature fails the script; an empty one fails the check without failing the script, as in BIP 342.
+- Validation weight per non-empty signature: 201 (BIP 340 is 50). An n-of-n of distinct P-521 keys always fits the budget.
+- Not the scheme of the P2MR 0xc4 leaf: those keys are x-only with a SHA-512 challenge. Both are 66 bytes with 132-byte signatures, but a signature of one is invalid for the other.
+- Before height 6990 any non-empty signature satisfies a 66-byte key (non-standard, as an unknown key type).
+- Signing: `test/functional/test_framework/crypto/p521_tapscript.py` with the sighash of `key_version=4`; see `feature_hashcover_p2mr.py`. Examples on chain: [Taproot leaf](https://mempool.shrincsnet.com/tx/3d27bac50c8976a50477930d5e8913596d1c1bf5efb0d06977a08da6d952f48b), [Taproot 3-of-3 OP_CHECKSIGADD](https://mempool.shrincsnet.com/tx/5a323ddf0167c1f1878dbd11e1dfcfd0dc2d84b401ec4a9708d4140cb6e8488a), [Taproot, SIGHASH_ALL (133-byte signature)](https://mempool.shrincsnet.com/tx/a4eba3ee28ce2cba985dcc4dc958b9372acfddae45350cf52478dd69c892d6eb), [P2MR 0xc0 leaf](https://mempool.shrincsnet.com/tx/1ed86b52fdcca7755b67f5172730cd17529c4e856393b7a6593bda6ab9a57929), [P2MR 0xc0 leaf with secp256k1 + P-521 + SHRINCS](https://mempool.shrincsnet.com/tx/dd64b4a8b091b58b6ddba4442dc64e1854e932b57c7ed6ce528245dd5e11db4b).
 
 ### Single leaf and undefined leaf versions
 
@@ -147,7 +158,7 @@ The following are valid in blocks but rejected by mempool policy:
 | one-leaf trees, unknown leaf versions, unknown key types | reserved for future soft forks |
 | `OP_SUCCESSx`, annex | same as Taproot |
 | stack elements > 197 bytes in a 0xc4 spend | large elements are for PQC signatures only |
-| stack items > 80 bytes in a 0xc0 spend (Taproot or P2MR) | same as Taproot; **but if the script contains `OP_CHECKSHRINCS*`, items up to 5,778 bytes are standard**, so SHRINCS signatures relay (a SHRINCSnet policy; the HashCover BIP keeps the 80-byte limit) |
+| stack items > 80 bytes in a 0xc0 spend (Taproot or P2MR) | same as Taproot; **but if the script contains `OP_CHECKSHRINCS*`, items up to 5,778 bytes are standard**, so SHRINCS signatures relay (a SHRINCSnet policy; the HashCover BIP keeps the 80-byte limit); **and if a 66-byte key push comes directly before `OP_CHECKSIG*`, items up to 133 bytes are standard**, so P-521 signatures relay (as bip-p521-tapscript proposes) |
 
 ## Run a node
 
@@ -160,11 +171,11 @@ cmake -B build
 cmake --build build -j"$(nproc)"
 ```
 
-Use the `bitcoin.conf` from "Network parameters" above. HashCover's activation height (1850) is built into the node for this signet challenge: no option needed. An older node still follows the chain (soft fork) but does not check HashCover's rules: upgrade.
+Use the `bitcoin.conf` from "Network parameters" above. The activation heights of HashCover (1850) and of P-521 keys in tapscript (6990) are built into the node for this signet challenge: no option needed. An older node still follows the chain (soft fork) but does not check these rules: upgrade.
 
 RPC additions:
 
-- `getdeploymentinfo` lists the `p2mr` and `hashcover` deployments.
+- `getdeploymentinfo` lists the `p2mr`, `hashcover` and `p521` deployments, and the `P521` script flag once active.
 - `decodescript` reports `OP_CHECKSHRINCS`, `OP_CHECKSHRINCSVERIFY` and `OP_CHECKSHRINCSADD` by name.
 
 The node's wallet can pay to a P2MR address but cannot sign for one. `contrib/p2mr/demo.py` funds a P2MR output and spends one through each key type (SHRINCS, SHRINCS + P-521, SHRINCS + P-521 + secp256k1, P-521, P-521 + secp256k1), using the test signers in `test/functional/test_framework`:
@@ -173,7 +184,7 @@ The node's wallet can pay to a P2MR address but cannot sign for one. `contrib/p2
 contrib/p2mr/demo.py --cli="build/bin/bitcoin-cli -signet"
 ```
 
-HashCover spends are not in the node's wallet, the web wallet, bdk-dev or the MCP wallet tools yet. To sign them, use the test framework: `test/functional/feature_hashcover.py` (Taproot `OP_CHECKSHRINCS*`) and `test/functional/feature_hashcover_p2mr.py` (P2MR 0xc0 leaves) build and sign every kind of spend, with the SHRINCS reference signer `test_framework/crypto/shrincs.py` (context `b"bitcoin/tapscript"`, sighash with `key_version=0x03`).
+HashCover and P-521 tapscript spends are not in the node's wallet, the web wallet, bdk-dev or the MCP wallet tools yet. P-521 tapscript keys sign with `test_framework/crypto/p521_tapscript.py` (sighash with `key_version=0x04`). To sign them, use the test framework: `test/functional/feature_hashcover.py` (Taproot `OP_CHECKSHRINCS*`) and `test/functional/feature_hashcover_p2mr.py` (P2MR 0xc0 leaves) build and sign every kind of spend, with the SHRINCS reference signer `test_framework/crypto/shrincs.py` (context `b"bitcoin/tapscript"`, sighash with `key_version=0x03`).
 
 ### Prebuilt binaries
 
@@ -312,13 +323,13 @@ Tools:
 
 | Tool | What it does |
 |---|---|
-| `network_info` | parameters, endpoints, repositories, the two proposals and their leaf versions, live status (height, peers, mempool, the `p2mr` and `hashcover` deployments) |
+| `network_info` | parameters, endpoints, repositories, the two proposals and their leaf versions, live status (height, peers, mempool, the `p2mr`, `hashcover` and `p521` deployments) |
 | `get_tip` | tip height and hash |
 | `get_block` | block by height or hash, with transaction ids (pages of 25) |
 | `get_recent_blocks` | the 10 most recent blocks |
-| `get_transaction` | transaction with prevouts, witnesses and a post-quantum summary: which leaf each P2MR input spent through (`pqc` 0xc2, `ecc` 0xc4, `hashcover` 0xc0) and which Taproot inputs used `OP_CHECKSHRINCS*` |
+| `get_transaction` | transaction with prevouts, witnesses and a post-quantum summary: which leaf each P2MR input spent through (`pqc` 0xc2, `ecc` 0xc4, `hashcover` 0xc0) which Taproot inputs used `OP_CHECKSHRINCS*`, and how many tapscript inputs (Taproot or P2MR 0xc0) have a P-521 key (`p521_tapscript_inputs`) |
 | `get_address` | balance, UTXO count and total, the largest UTXOs (`utxo_limit`, default 25) and the newest transactions (`tx_limit`, default 10; older pages with `after_txid`) |
-| `get_recent_p2mr_transactions` | newest transactions that create or spend P2MR outputs, or spend a Taproot leaf with `OP_CHECKSHRINCS*` (spend kinds `pqc`, `ecc`, `hashcover`, `checkshrincs`) |
+| `get_recent_p2mr_transactions` | newest transactions that create or spend P2MR outputs, or spend a Taproot leaf with `OP_CHECKSHRINCS*` or a P-521 key (spend kinds `pqc`, `ecc`, `hashcover`, `checkshrincs`, `p521`) |
 | `get_mempool` | mempool size and recommended fee rates |
 | `decode_transaction` | `decoderawtransaction` on the node |
 | `decode_script` | `decodescript` on the node |

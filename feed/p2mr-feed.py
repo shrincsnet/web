@@ -3,9 +3,11 @@
 
 Polls the local bitcoind every POLL seconds: new blocks (getblock verbosity 3, which
 carries prevouts) and the mempool. A transaction is listed if it creates a P2MR (segwit v2)
-output, spends one, or spends a Taproot leaf whose script uses HashCover's OP_CHECKSHRINCS*.
+output, spends one, or spends a Taproot leaf whose script uses HashCover's OP_CHECKSHRINCS* or a
+P-521 key (a 66-byte key before OP_CHECKSIG*, bip-p521-tapscript).
 Each P2MR spend is classified by its leaf version: 0xc2 "pqc" and 0xc4 "ecc" (the Delving
-Bitcoin design), 0xc0 "hashcover" (HashCover tapscript); a Taproot spend is "checkshrincs".
+Bitcoin design), 0xc0 "hashcover" (HashCover tapscript); a Taproot spend is "checkshrincs", or
+"p521" if its script has a P-521 key and no OP_CHECKSHRINCS*.
 """
 import base64, json, os, sys, time, urllib.request
 
@@ -18,6 +20,8 @@ MAX_SCAN = int(os.environ.get('MAX_SCAN', '2000'))  # deepest first scan
 P2MR = 'witness_v2_p2mr'
 TAPROOT = 'witness_v1_taproot'
 CHECKSHRINCS = {0xd2, 0xd3, 0xd4}  # OP_CHECKSHRINCS, OP_CHECKSHRINCSVERIFY, OP_CHECKSHRINCSADD
+CHECKSIG = {0xac, 0xad, 0xba}  # OP_CHECKSIG, OP_CHECKSIGVERIFY, OP_CHECKSIGADD
+P521_KEY_SIZE = 66
 
 pw = open(os.path.join(os.environ['CREDENTIALS_DIRECTORY'], 'rpcpass')).read().strip()
 AUTH = 'Basic ' + base64.b64encode(f'{RPC_USER}:{pw}'.encode()).decode()
@@ -50,28 +54,49 @@ def leaf_kind(witness):
     return {0xc0: 'hashcover', 0xc2: 'pqc', 0xc4: 'ecc'}.get(sp[0], f'0x{sp[0]:02x}')
 
 
-def uses_checkshrincs(script):
-    """Whether a script contains OP_CHECKSHRINCS* (skipping pushed data)."""
+def ops(script):
+    """(opcode, size of its push) of each operation of a script, until the end or a truncated push."""
     i = 0
     while i < len(script):
         op = script[i]
         i += 1
-        if op in CHECKSHRINCS:
-            return True
+        size = 0
         if 0x01 <= op <= 0x4b:
-            i += op
+            size = op
         elif op in (0x4c, 0x4d, 0x4e):
-            size = {0x4c: 1, 0x4d: 2, 0x4e: 4}[op]
-            if i + size > len(script):
-                return False
-            i += size + int.from_bytes(script[i:i + size], 'little')
+            n = {0x4c: 1, 0x4d: 2, 0x4e: 4}[op]
+            if i + n > len(script):
+                return
+            size = int.from_bytes(script[i:i + n], 'little')
+            i += n
+        if i + size > len(script):
+            return
+        i += size
+        yield op, size
+
+
+def uses_checkshrincs(script):
+    """Whether a script contains OP_CHECKSHRINCS* (skipping pushed data)."""
+    return any(op in CHECKSHRINCS for op, _ in ops(script))
+
+
+def uses_p521(script):
+    """Whether a 66-byte push comes directly before OP_CHECKSIG*: a P-521 key (bip-p521-tapscript)."""
+    prev = 0
+    for op, size in ops(script):
+        if op in CHECKSIG and prev == P521_KEY_SIZE:
+            return True
+        prev = size
     return False
 
 
 def taproot_kind(witness):
     sp = script_path(witness)
-    if sp and sp[0] == 0xc0 and uses_checkshrincs(sp[1]):
-        return 'checkshrincs'
+    if sp and sp[0] == 0xc0:
+        if uses_checkshrincs(sp[1]):
+            return 'checkshrincs'
+        if uses_p521(sp[1]):
+            return 'p521'
     return None
 
 
