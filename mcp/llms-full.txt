@@ -1,0 +1,365 @@
+# SHRINCSNET - Bitcoin Post-Quantum Signet Test Network
+
+> A custom Bitcoin signet running two post-quantum soft-fork proposals side by side on one chain. (1) The [Delving Bitcoin design](https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338), active from height 1: Pay-to-Merkle-Root outputs (P2MR, witness v2, `tb1z…` addresses) whose leaf version 0xc2 checks SHRINCS (stateful hash-based, optionally hybrid with P-521 and secp256k1) and leaf version 0xc4 checks P-521 Schnorr (optionally hybrid with secp256k1). (2) [HashStone](https://hashstone.org/), active from height 1850: SHRINCS signature opcodes in BIP 342 tapscript (`OP_CHECKSHRINCS`, `OP_CHECKSHRINCSVERIFY`, `OP_CHECKSHRINCSADD`), usable in Taproot script paths (witness v1) and in P2MR leaves of version 0xc0, which run tapscript. Use it to build, broadcast and inspect transactions of either proposal against a live chain. Test coins only; the consensus code has not been reviewed. Both proposals are still being worked out, so expect the rules to change.
+
+Short index: https://shrincsnet.com/llms.txt
+
+## Network parameters
+
+These are consensus-critical and must match on every node.
+
+```
+signet=1
+txindex=1
+
+[signet]
+# 1-of-1 block signer
+signetchallenge=512103e315631984f5d5cbe7e95fe0cf05e9807e90a951c63fa4c01935e59286fb612551ae
+signetblocktime=150
+testactivationheight=p2mr@1
+addnode=shrincsnet.com:38333
+```
+
+- Network magic `2dae4e98`; genesis is the standard signet genesis block.
+- Default P2P port 38333, RPC port 38332.
+- Addresses use the `tb` human-readable part; P2MR addresses start with `tb1z`.
+- A block is produced about every 150 seconds (`-signetblocktime` is a new option on this branch).
+- P2MR is active from height 1.
+
+## Endpoints
+
+| Service | Endpoint | Notes |
+|---|---|---|
+| Homepage | https://shrincsnet.com | overview, downloads, live P2MR transactions |
+| Explorer | https://mempool.shrincsnet.com | mempool; decodes P2MR witnesses and script trees |
+| REST API | https://mempool.shrincsnet.com/api | Esplora/mempool compatible |
+| Electrum | ssl://electrs.shrincsnet.com:50002 | mempool/electrs (full index), TLS, protocol 1.4 |
+| Electrum WSS | wss://shrincsnet.com/electrum-websocket | same server over WebSocket, for browsers; one JSON-RPC message per text frame, newline optional; max 32 connections per IP |
+| P2P | shrincsnet.com:38333 | seed node |
+| Faucet | https://faucet.shrincsnet.com | web UI and JSON API, proof-of-work gated |
+| Web wallet | https://wallet.shrincsnet.com | browser P2MR wallet |
+| MCP | https://mcp.shrincsnet.com/mcp | MCP Streamable HTTP, no auth |
+
+## Source repositories
+
+Everything is on https://github.com/shrincsnet (all repositories: https://github.com/orgs/shrincsnet/repositories). Use these branches; `master` tracks upstream, and `base/…` is the upstream release each branch builds on.
+
+| Repository | Branch | What it adds |
+|---|---|---|
+| [bitcoin-dev](https://github.com/shrincsnet/bitcoin-dev/tree/hashcover) | `hashcover` | The node: Bitcoin Core v32.1 plus P2MR consensus and policy, SHRINCS and P-521 verifiers, `-signetblocktime`, and HashStone (`OP_CHECKSHRINCS*`, tapscript P2MR leaves) |
+| [rust-miniscript-dev](https://github.com/shrincsnet/rust-miniscript-dev/tree/p2mr) | `p2mr` | `mr()` descriptors, 0xc2 leaves with SHRINCS keys, P2MR fields in PSBT (on miniscript 12.3.8) |
+| [bdk-dev](https://github.com/shrincsnet/bdk-dev/tree/feat/p2mr) | `feat/p2mr` | Wallet support: receive to and spend from P2MR; `bdk_shrincs` and `bdk_p521` signers; a signet example |
+| [mempool](https://github.com/shrincsnet/mempool/tree/26-12-08-p2mr-shrincs-p521) | `26-12-08-p2mr-shrincs-p521` | The explorer: mempool v3.3.2 plus P2MR outputs, spends, script trees, every key type and signature part |
+
+Specification: https://github.com/shrincsnet/bitcoin-dev/blob/hashcover/doc/p2mr-pqc.md
+SHRINCS: https://github.com/bitcoin/bips/pull/2407 (BIP draft 0.2.0)
+Design: https://delvingbitcoin.org/t/design-for-a-bitcoin-cryptography-upgrade/3338
+HashStone (formerly HashCover; node RPCs, the `hashcover` deployment and MCP field names keep the old name): https://hashstone.org/ · BIP draft bip-checkshrincs: https://github.com/bitcoin/bips/compare/master...bitcoin-hashcover:bips:p2mr-checkshrincs · reference implementation: https://github.com/bitcoin-hashcover/bitcoin/tree/p2mr-checkshrincs
+
+## Two proposals, one chain
+
+| | Delving Bitcoin design | HashStone |
+|---|---|---|
+| Where it runs | P2MR (witness v2) leaf versions 0xc2 (PQC) and 0xc4 (ECC) | BIP 342 tapscript (leaf version 0xc0): Taproot script paths (witness v1) and P2MR leaves |
+| Signature check | `OP_CHECKSIG` with typed keys (0x01 SHRINCS, 0x03 SHRINCS+P-521, 0x07 SHRINCS+P-521+secp256k1) or P-521 (+secp256k1) keys in 0xc4 | new opcodes `OP_CHECKSHRINCS` / `OP_CHECKSHRINCSVERIFY` / `OP_CHECKSHRINCSADD` (0xd2–0xd4) with bare 48-byte SHRINCS keys; from height 6990 also 66-byte P-521 keys in `OP_CHECKSIG*` (bip-p521-tapscript); hybrids are scripts (`<k1> OP_CHECKSIGVERIFY <p521> OP_CHECKSIGVERIFY <shrincs> OP_CHECKSHRINCS`) |
+| Signature message | BIP 342 sighash, `key_version` = key type, SHRINCS context empty, hash type byte mandatory | BIP 342 sighash, `key_version` 0x03 (SHRINCS) or 0x04 (P-521), SHRINCS context `"bitcoin/tapscript"`, hash type byte optional |
+| Large signatures | stack elements up to 6000 bytes in 0xc2 | witness items over 520 bytes only in scripts that contain the opcodes; consumed, never copied; weight 75 (stateful) / 750 (stateless) |
+| One-leaf trees | anyone can spend | the leaf runs |
+| Active from | height 1 | height 1850; P-521 keys from height 6990 (both built into the node for this signet challenge) |
+
+How both run on one chain: both use P2MR as witness v2 with the same output, tree and control block, and split the leaf versions. In a P2MR output, leaf **0xc0 is HashStone** (tapscript with `OP_CHECKSHRINCS*`, from height 1850), leaf **0xc2 is the Delving PQC leaf**, leaf **0xc4 is the Delving ECC leaf**. One output can mix leaves of both. HashStone's opcodes and P-521 keys also work in Taproot script paths. The one difference from HashStone's reference: it leaves 0xc2 and 0xc4 undefined, while here they keep the Delving rules.
+
+## Consensus rules
+
+These apply in addition to the usual signet rules: the Delving design (P2MR, leaf versions 0xc2/0xc4) from height 1, HashStone (`OP_CHECKSHRINCS*`, leaf version 0xc0 in P2MR) from height 1850, and P-521 keys in tapscript from height 6990.
+
+### Output
+
+`OP_2 <32-byte Merkle root>`, encoded as bech32m (`tb1z…`). Leaf and branch hashes are BIP 341's TapLeaf / TapBranch tagged hashes. There is no internal key, no tweak and no key path.
+
+### Spend
+
+Witness: `<stack...> <script> <control block> [annex]`.
+
+- The control block is `1 + 32m` bytes (0 ≤ m ≤ 128).
+- The low bit of its first byte must be 1; the other seven bits are the leaf version.
+- The Merkle root computed from the leaf and the path must equal the witness program.
+
+### Leaf version 0xc2: PQC
+
+Tapscript with typed public keys. The type byte is a bitmask: `0x01` SHRINCS, `0x02` P-521, `0x04` secp256k1.
+
+- Key type `0x01`: SHRINCS, 49 bytes (type byte + 48-byte key).
+- Key type `0x03`: SHRINCS + P-521 hybrid, 115 bytes. Both signatures must verify.
+- Key type `0x07`: SHRINCS + P-521 + secp256k1 hybrid, 147 bytes (type byte + 48-byte SHRINCS key + 66-byte P-521 key + 32-byte x-only secp256k1 key). All three signatures must verify.
+
+Hybrid signatures are concatenated weakest first: secp256k1 (64-byte BIP 340), then P-521 (132 bytes), then SHRINCS, then the hash type byte. Each part signs the signature hash followed by every signature part before it, so nobody can replace a weaker signature without the stronger keys.
+
+Other rules:
+
+- The hash type byte is mandatory on signatures.
+- `key_version` in the signature hash is the key type.
+- Stack elements may be up to 6,000 bytes.
+- Other key types are unknown: they succeed, and are non-standard.
+
+SHRINCS signatures:
+
+- The scheme is the SHRINCS BIP draft 0.2.0 (https://github.com/bitcoin/bips/pull/2407); verification is unchanged from the earlier draft the node was first built on. Keys need an FXMSS tree of depth 1 or more: key generation and signing reject depth 0.
+- Stateful signatures use a one-time counter. They are 548 bytes for counter 0 and grow with the counter's depth in the tree: up to about 1,563 bytes at depth 64 in an unbalanced tree, and up to 4,619 bytes in larger structures.
+- Stateless signatures are 5,777 bytes.
+- **A stateful counter must never be used twice for the same key**: two signatures from one one-time key leak the secret key.
+
+### Leaf version 0xc4: ECC
+
+BIP 342 with P-521 in place of secp256k1:
+
+- 66-byte x-only keys.
+- 132-byte Schnorr signatures (133 bytes with an explicit hash type).
+- BIP 340 adapted to P-521, with SHA-512 tagged hashes.
+- Or 98-byte P-521 + secp256k1 hybrid keys (66-byte P-521 key, then 32-byte x-only secp256k1 key). The signature is a 64-byte BIP 340 signature of the signature hash, then a P-521 signature of the signature hash and that BIP 340 signature: 196 bytes, or 197 with an explicit hash type. `key_version` in the signature hash is `0x06` (`0x00` for plain P-521 keys).
+- secp256k1 alone is not offered.
+- Stack elements may be up to 520 bytes.
+
+### Leaf version 0xc0: HashStone tapscript (from height 1850)
+
+BIP 342 tapscript, exactly as in a Taproot script path, at every depth of the tree including a one-leaf tree (BIP 360 0.13.0): secp256k1 x-only keys with `OP_CHECKSIG*`, SHRINCS keys with `OP_CHECKSHRINCS*`, the 520-byte element limit (lifted for scripts with `OP_CHECKSHRINCS*`, see below) and the validation weight budget. From height 6990 also P-521 keys in `OP_CHECKSIG*` (below). Before height 1850 it is an undefined leaf version.
+
+### OP_CHECKSHRINCS, OP_CHECKSHRINCSVERIFY, OP_CHECKSHRINCSADD (from height 1850)
+
+HashStone's BIP draft bip-checkshrincs, in BIP 342 tapscript (Taproot script paths and P2MR 0xc0 leaves). They redefine OP_SUCCESS210–212 (0xd2, 0xd3, 0xd4) and behave like `OP_CHECKSIG`, `OP_CHECKSIGVERIFY`, `OP_CHECKSIGADD`:
+
+- Key: a bare 48-byte SHRINCS public key. An empty key fails the script; a key of any other size is an unknown type (a non-empty signature succeeds; non-standard).
+- Signature: a SHRINCS signature (`shrincs_verify`, SHRINCS BIP 0.2.0) of the BIP 342 signature hash with `key_version` 0x03 and the context `"bitcoin/tapscript"`. Its first byte fixes its length: 5,777 bytes if it is 255 (stateless), otherwise `1 + 16 + ceil(min(D,64)/8) + 2 + 512 + 16·D` with `D = 255 − byte` (stateful, 548–4,619 bytes). One more byte is the hash type (not 0x00). An empty signature pushes false.
+- Validation weight per non-empty signature to a 48-byte key: 750 if the first byte is 255, else 75 (BIP 340 is 50).
+- Large elements: if a tapscript contains one of the opcodes anywhere (even in an unexecuted branch), initial witness items may exceed 520 bytes. No opcode may copy or produce such an element (`OP_DUP`, `OP_2DUP`, `OP_3DUP`, `OP_OVER`, `OP_2OVER`, `OP_PICK`, `OP_TUCK`, `OP_IFDUP` fail on one); moves (`OP_SWAP`, `OP_ROT`, `OP_ROLL`, alt stack…) and consumption (hashing, `OP_EQUAL`, `OP_DROP`, the opcodes) are allowed; the final stack element must not be one.
+- Not in leaf versions 0xc2/0xc4: there 0xd2–0xd4 remain OP_SUCCESSx.
+
+### P-521 keys in OP_CHECKSIG, OP_CHECKSIGVERIFY, OP_CHECKSIGADD (from height 6990)
+
+[bip-p521-tapscript](https://github.com/rbitcoin-org/bips/blob/p521-tapscript/bip-p521-tapscript.md), in BIP 342 tapscript (Taproot script paths and P2MR 0xc0 leaves). BIP 342 treats a key that is neither empty nor 32 bytes as an unknown type; a **66-byte** key is now a P-521 key:
+
+- Key: packed66 of [bip-p521-schnorr](https://github.com/rbitcoin-org/bips/blob/p521-tapscript/bip-p521-schnorr.md): x big-endian in 66 bytes, bit 7 of byte 0 is the parity of y, bits 6–1 must be zero (so byte 0 is 0x00, 0x01, 0x80 or 0x81). A key that is not a point fails the script only when the signature is non-empty. 67- and 133-byte (SEC1) encodings stay unknown key types.
+- Signature: 132 bytes `r ‖ s` (r a packed66 point, s < n), or 133 with a hash type byte (0x00 is invalid; undefined hash types fail as in BIP 341). It signs the BIP 342 signature hash with `key_version` **0x04**. Verification: `s·G = R + e·P` with `e = int(SHAKE256-expand("schnorr/challenge", r, pk, msg)) mod n` (libp521/v4 framing). An invalid non-empty signature fails the script; an empty one fails the check without failing the script, as in BIP 342.
+- Validation weight per non-empty signature: 201 (BIP 340 is 50). An n-of-n of distinct P-521 keys always fits the budget.
+- Not the scheme of the P2MR 0xc4 leaf: those keys are x-only with a SHA-512 challenge. Both are 66 bytes with 132-byte signatures, but a signature of one is invalid for the other.
+- Before height 6990 any non-empty signature satisfies a 66-byte key (non-standard, as an unknown key type).
+- Signing: `test/functional/test_framework/crypto/p521_tapscript.py` with the sighash of `key_version=4`; see `feature_hashcover_p2mr.py`. Examples on chain: [Taproot leaf](https://mempool.shrincsnet.com/tx/3d27bac50c8976a50477930d5e8913596d1c1bf5efb0d06977a08da6d952f48b), [Taproot 3-of-3 OP_CHECKSIGADD](https://mempool.shrincsnet.com/tx/5a323ddf0167c1f1878dbd11e1dfcfd0dc2d84b401ec4a9708d4140cb6e8488a), [Taproot, SIGHASH_ALL (133-byte signature)](https://mempool.shrincsnet.com/tx/a4eba3ee28ce2cba985dcc4dc958b9372acfddae45350cf52478dd69c892d6eb), [P2MR 0xc0 leaf](https://mempool.shrincsnet.com/tx/1ed86b52fdcca7755b67f5172730cd17529c4e856393b7a6593bda6ab9a57929), [P2MR 0xc0 leaf with secp256k1 + P-521 + SHRINCS](https://mempool.shrincsnet.com/tx/dd64b4a8b091b58b6ddba4442dc64e1854e932b57c7ed6ce528245dd5e11db4b).
+
+### Single leaf and undefined leaf versions
+
+A one-leaf tree (m = 0) of version 0xc2 or 0xc4, and any leaf version other than 0xc0, 0xc2 or 0xc4, is valid without executing the script, so anyone can spend it. **For 0xc2/0xc4, use at least two leaves.** (Before height 1850, 0xc0 is undefined too.)
+
+### Standardness
+
+The following are valid in blocks but rejected by mempool policy:
+
+| Non-standard | Why |
+|---|---|
+| one-leaf trees, unknown leaf versions, unknown key types | reserved for future soft forks |
+| `OP_SUCCESSx`, annex | same as Taproot |
+| stack elements > 197 bytes in a 0xc4 spend | large elements are for PQC signatures only |
+| stack items > 80 bytes in a 0xc0 spend (Taproot or P2MR) | same as Taproot; **but if the script contains `OP_CHECKSHRINCS*`, items up to 5,778 bytes are standard**, so SHRINCS signatures relay (a SHRINCSnet policy; the HashStone BIP keeps the 80-byte limit); **and if a 66-byte key push comes directly before `OP_CHECKSIG*`, items up to 133 bytes are standard**, so P-521 signatures relay (as bip-p521-tapscript proposes) |
+
+## Run a node
+
+Build from source:
+
+```
+git clone -b hashcover https://github.com/shrincsnet/bitcoin-dev
+cd bitcoin-dev
+cmake -B build
+cmake --build build -j"$(nproc)"
+```
+
+Use the `bitcoin.conf` from "Network parameters" above. The activation heights of HashStone (1850) and of P-521 keys in tapscript (6990) are built into the node for this signet challenge: no option needed. An older node still follows the chain (soft fork) but does not check these rules: upgrade.
+
+RPC additions:
+
+- `getdeploymentinfo` lists the `p2mr`, `hashcover` and `p521` deployments, and the `P521` script flag once active.
+- `decodescript` reports `OP_CHECKSHRINCS`, `OP_CHECKSHRINCSVERIFY` and `OP_CHECKSHRINCSADD` by name.
+
+The node's wallet can pay to a P2MR address but cannot sign for one. `contrib/p2mr/demo.py` funds a P2MR output and spends one through each key type (SHRINCS, SHRINCS + P-521, SHRINCS + P-521 + secp256k1, P-521, P-521 + secp256k1), using the test signers in `test/functional/test_framework`:
+
+```
+contrib/p2mr/demo.py --cli="build/bin/bitcoin-cli -signet"
+```
+
+HashStone and P-521 tapscript spends are not in the node's wallet, the web wallet, bdk-dev or the MCP wallet tools yet. P-521 tapscript keys sign with `test_framework/crypto/p521_tapscript.py` (sighash with `key_version=0x04`). To sign them, use the test framework: `test/functional/feature_hashcover.py` (Taproot `OP_CHECKSHRINCS*`) and `test/functional/feature_hashcover_p2mr.py` (P2MR 0xc0 leaves) build and sign every kind of spend, with the SHRINCS reference signer `test_framework/crypto/shrincs.py` (context `b"bitcoin/tapscript"`, sighash with `key_version=0x03`).
+
+### Prebuilt binaries
+
+`bitcoind`, `bitcoin-cli`, `bitcoin-tx`, `bitcoin-util`, `bitcoin-wallet` and `bitcoin`, built with the depends system from commit dd4b243. There is no GUI. The builds are neither reproducible nor signed: check the hash against SHA256SUMS. Each archive includes a `bitcoin.conf` for this network.
+
+- Linux x86_64 (glibc 2.38+): https://shrincsnet.com/downloads/shrincsnet-bitcoin-dd4b243-x86_64-linux-gnu.tar.gz
+- Linux aarch64 (glibc 2.38+): https://shrincsnet.com/downloads/shrincsnet-bitcoin-dd4b243-aarch64-linux-gnu.tar.gz
+- Windows x86_64: https://shrincsnet.com/downloads/shrincsnet-bitcoin-dd4b243-win64.zip
+- Hashes: https://shrincsnet.com/downloads/SHA256SUMS
+
+```
+sha256sum -c --ignore-missing SHA256SUMS
+tar xzf shrincsnet-bitcoin-dd4b243-x86_64-linux-gnu.tar.gz
+cd shrincsnet-bitcoin-dd4b243-x86_64-linux-gnu
+bin/bitcoind -conf="$PWD/bitcoin.conf" -daemon
+```
+
+## Wallets
+
+### Descriptors
+
+```
+mr({pk_mr(shrincs(<96 hex>)),pk_mr(p521(<132 hex>))})
+mr({pk_mr(hybrid(shrincs(<96 hex>),p521(<132 hex>))),pk_mr(p521(<132 hex>))})
+```
+
+SHRINCS and P-521 keys cannot be derived from an xpub, so a wallet has a single address.
+
+### BDK (Rust)
+
+The `feat/p2mr` branch of bdk-dev signs P2MR spends through either leaf version. Its `p2mr_signet` example makes a SHRINCS key and a P-521 key, prints a two-leaf `mr()` address, and spends from it through this network's Electrum server:
+
+```
+git clone -b feat/p2mr https://github.com/shrincsnet/bdk-dev
+cd bdk-dev
+export ELECTRUM_URL=ssl://electrs.shrincsnet.com:50002
+cargo run --release --example p2mr_signet -- --dir ./p2mr-signet init      # prints a tb1z address
+# fund it from the faucet, then
+cargo run --release --example p2mr_signet -- --dir ./p2mr-signet status
+cargo run --release --example p2mr_signet -- --dir ./p2mr-signet spend --leaf pqc <ADDRESS> <SATS>
+cargo run --release --example p2mr_signet -- --dir ./p2mr-signet spend --leaf ecc <ADDRESS> <SATS>
+```
+
+The directory holds the SHRINCS signing state: never copy or restore it.
+
+Main API on that branch:
+
+- Descriptors: `p2mr::pqc_and_ecc_descriptor`, `p2mr::hybrid_and_ecc_descriptor`, and with secp256k1 hybrid keys `p2mr::pqc_and_ecc_secp256k1_descriptor`, `p2mr::hybrid_secp256k1_and_ecc_descriptor`. In descriptors the new keys are `hybrid(SHRINCS,P521,XONLY)` and `p521(P521,XONLY)`.
+- Fee budgeting: `TxBuilder::p2mr_ecc_spend`, `TxBuilder::shrincs_signature_size`.
+- Signing: `p2mr::sign_p521`, `p2mr::sign_pqc`.
+- Signers: `ShrincsSigner`, with a `StateStore` that must record a counter durably before signing with it.
+- Checking: `p2mr::verify_finalized_psbt_input`.
+
+### Web wallet
+
+https://wallet.shrincsnet.com is the BDK code above compiled to WebAssembly:
+
+- It holds one SHRINCS key and one P-521 key, stored in the browser's IndexedDB and encrypted with a passphrase (PBKDF2-SHA256 with 600,000 iterations, then AES-256-GCM).
+- It records each SHRINCS counter on disk before signing with it.
+- Backups are encrypted JSON files (`"format": "shrincsnet-wallet-backup"`). They don't include the signing state, so a restored wallet signs statelessly.
+
+## REST API (explorer)
+
+Base URL: `https://mempool.shrincsnet.com/api`. It uses the mempool/Esplora paths; reference: https://mempool.space/docs/api/rest. P2MR outputs have `scriptpubkey_type: "v2_p2mr"`.
+
+```
+# chain tip
+curl https://mempool.shrincsnet.com/api/blocks/tip/height
+curl https://mempool.shrincsnet.com/api/blocks/tip/hash
+
+# transactions
+curl https://mempool.shrincsnet.com/api/tx/<txid>
+curl https://mempool.shrincsnet.com/api/tx/<txid>/hex
+curl https://mempool.shrincsnet.com/api/tx/<txid>/status
+
+# address history and UTXOs
+curl https://mempool.shrincsnet.com/api/address/<tb1z...>
+curl https://mempool.shrincsnet.com/api/address/<tb1z...>/txs
+curl https://mempool.shrincsnet.com/api/address/<tb1z...>/utxo
+
+# fee estimates (sat/vB)
+curl https://mempool.shrincsnet.com/api/v1/fees/recommended
+
+# broadcast a raw transaction (body: hex)
+curl -X POST --data-binary @tx.hex https://mempool.shrincsnet.com/api/tx
+
+# recent P2MR transactions (as shown on the homepage)
+curl https://shrincsnet.com/api/p2mr/recent
+```
+
+**Caching and rate limits.** Address endpoints (`/api/address/...` and `/api/v1/address/...`, on the explorer and on wallet.shrincsnet.com) are cached for 10 seconds:
+- A new transaction can take up to 10 s to show in an address's history, balance or UTXOs. Polling one address more often than every 10 s returns the same answer.
+- On the explorer, the `X-Cache-Status` response header says `HIT` or `MISS`.
+- To follow a transaction you just broadcast, query `/api/tx/<txid>` or `/api/tx/<txid>/status`, which are not cached.
+- Address requests are limited to 2 per second per IP (bursts of 15) and 20 per second in total. Other API paths are limited to 10 per second per IP. Over a limit you get HTTP 429.
+- MCP tools read the explorer backend directly and are not cached.
+
+## Faucet API
+
+1. Get a challenge.
+2. Find a nonce (a string of at most 32 characters) such that `sha256("<challenge>:<nonce>")` has at least `bits` leading zero bits.
+3. Claim.
+
+`sats` is optional: the default is 10,000,000 (0.1 sBTC), the range is 10,000–100,000,000. Claims are rate-limited per IP: one claim per 15 minutes, and a daily cap. Limits are in `GET /api/info`.
+
+```
+curl https://faucet.shrincsnet.com/api/challenge
+# {"challenge": "...", "bits": 18}
+
+curl -X POST https://faucet.shrincsnet.com/api/claim \
+  -H 'Content-Type: application/json' \
+  -d '{"address": "tb1z...", "sats": 10000000, "challenge": "...", "nonce": "..."}'
+# {"txid": "..."}
+```
+
+```python
+import hashlib, itertools
+def solve(challenge, bits):
+    for n in itertools.count():
+        h = int.from_bytes(hashlib.sha256(f"{challenge}:{n}".encode()).digest(), "big")
+        if h >> (256 - bits) == 0:
+            return str(n)
+```
+
+A prefilled faucet link: `https://faucet.shrincsnet.com/?address=<tb1z...>`.
+
+## MCP server
+
+`https://mcp.shrincsnet.com/mcp`: MCP over Streamable HTTP (stateless, JSON responses), no authentication.
+
+```
+claude mcp add --transport http shrincsnet https://mcp.shrincsnet.com/mcp
+```
+
+Tools:
+
+| Tool | What it does |
+|---|---|
+| `network_info` | parameters, endpoints, repositories, the two proposals and their leaf versions, live status (height, peers, mempool, the `p2mr`, `hashcover` and `p521` deployments) |
+| `get_tip` | tip height and hash |
+| `get_block` | block by height or hash, with transaction ids (pages of 25) |
+| `get_recent_blocks` | the 10 most recent blocks |
+| `get_transaction` | transaction with prevouts, witnesses and a post-quantum summary: which leaf each P2MR input spent through (`pqc` 0xc2, `ecc` 0xc4, `hashcover` 0xc0) which Taproot inputs used `OP_CHECKSHRINCS*`, and how many tapscript inputs (Taproot or P2MR 0xc0) have a P-521 key (`p521_tapscript_inputs`) |
+| `get_address` | balance, UTXO count and total, the largest UTXOs (`utxo_limit`, default 25) and the newest transactions (`tx_limit`, default 10; older pages with `after_txid`) |
+| `get_recent_p2mr_transactions` | newest transactions that create or spend P2MR outputs, or spend a Taproot leaf with `OP_CHECKSHRINCS*` or a P-521 key (spend kinds `pqc`, `ecc`, `hashcover`, `checkshrincs`, `p521`) |
+| `get_mempool` | mempool size and recommended fee rates |
+| `decode_transaction` | `decoderawtransaction` on the node |
+| `decode_script` | `decodescript` on the node |
+| `test_transaction` | `testmempoolaccept`: would the node accept these transactions (consensus + policy) |
+| `validate_address` | `validateaddress` on the node |
+| `broadcast_transaction` | broadcast raw transaction hex |
+| `faucet_info` | faucet balance, limits, recent claims |
+| `faucet_claim` | send test coins to an address; no proof of work needed from you; limited per client IP and address |
+| `wallet_create` | new P2MR wallet (Delving leaves 0xc2/0xc4; HashStone signing is not in the wallet tools yet) (`pqc`, `hybrid`, `pqc_secp256k1` or `hybrid_secp256k1`; the `*_secp256k1` kinds add a secp256k1 key to the ECC leaf, `p521(P,X)`, and for `hybrid_secp256k1` to the PQC leaf, key type 0x07); returns the secrets, address and descriptor |
+| `wallet_status` | balance, the largest UTXOs and newest transactions of a wallet (same `utxo_limit` / `tx_limit` as `get_address`), leaves and keys |
+| `wallet_send` | build, sign (leaf `pqc` or `ecc`), check against the node's rules, broadcast |
+| `wallet_export_backup` | encrypt secrets into a backup the web wallet can restore |
+| `wallet_import_backup` | decrypt a web wallet backup into secrets |
+
+Resources: `shrincsnet://docs/llms-full.txt` (this document) and `shrincsnet://network` (parameters as JSON). Prompt: `p2mr_walkthrough`.
+
+Limits and good use:
+
+- **Rate limit:** 2 requests per second per client IP, bursts of 20. Over it, the server answers HTTP 429. Call tools one at a time, and after a 429 wait a second and retry.
+- **Waiting for confirmations:** blocks come about every 150 s. Check every 30 s or so; faster polling only uses up the rate limit.
+- **Lists are capped:** `get_address` and `wallet_status` return counts and totals, the 25 largest UTXOs and the 10 newest transactions. A busy address can have hundreds of UTXOs. Raise `utxo_limit` (max 500) or `tx_limit` (max 25) only when you need the detail, and page older transactions by passing `next_after_txid` back as `after_txid`. `utxo_limit: 0` skips the UTXO list and its totals.
+- **Your own wallet:** use `wallet_status`. It also sees the wallet's transactions that are still in the node's mempool.
+- **Address data is cached:** it can be up to 10 s old. To follow a transaction you just sent, use `get_transaction` with its txid.
+
+Wallet tools are stateless. The caller passes the `secrets` object returned by `wallet_create` with each call, and the server neither stores nor logs it.
+
+SHRINCS signing in `wallet_send`:
+
+- Without `shrincs_counter`, the PQC signature is stateless (5,777 bytes), which is always safe.
+- With `shrincs_counter: N`, inputs use counters N, N+1, … Continue from `next_shrincs_counter` in the result.
+- Never pass a counter twice for one wallet. This applies even when `broadcast` is false: a counter is spent once it has signed.
+
+A wallet has counters 0–64 (65 stateful signatures).

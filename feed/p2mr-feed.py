@@ -3,10 +3,10 @@
 
 Polls the local bitcoind every POLL seconds: new blocks (getblock verbosity 3, which
 carries prevouts) and the mempool. A transaction is listed if it creates a P2MR (segwit v2)
-output, spends one, or spends a Taproot leaf whose script uses HashCover's OP_CHECKSHRINCS* or a
+output, spends one, or spends a Taproot leaf whose script uses HashStone's OP_CHECKSHRINCS* or a
 P-521 key (a 66-byte key before OP_CHECKSIG*, bip-p521-tapscript).
 Each P2MR spend is classified by its leaf version: 0xc2 "pqc" and 0xc4 "ecc" (the Delving
-Bitcoin design), 0xc0 "hashcover" (HashCover tapscript); a Taproot spend is "checkshrincs", or
+Bitcoin design), 0xc0 "hashcover" (HashStone tapscript); a Taproot spend is "checkshrincs", or
 "p521" if its script has a P-521 key and no OP_CHECKSHRINCS*.
 """
 import base64, json, os, sys, time, urllib.request
