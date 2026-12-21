@@ -246,6 +246,13 @@ curl https://mempool.shrincsnet.com/api/v1/p2mr/tripwire
 curl https://shrincsnet.com/api/p2mr/recent
 ```
 
+**Caching and rate limits.** Address endpoints (`/api/address/...` and `/api/v1/address/...`, on the explorer and on wallet.shrincsnet.com) are cached for 10 seconds:
+- A new transaction can take up to 10 s to show in an address's history, balance or UTXOs. Polling one address more often than every 10 s returns the same answer.
+- On the explorer, the `X-Cache-Status` response header says `HIT` or `MISS`.
+- To follow a transaction you just broadcast, query `/api/tx/<txid>` or `/api/tx/<txid>/status`, which are not cached.
+- Address requests are limited to 2 per second per IP (bursts of 15) and 20 per second in total. Other API paths are limited to 10 per second per IP. Over a limit you get HTTP 429.
+- MCP tools read the explorer backend directly and are not cached.
+
 ## Faucet API
 
 1. Get a challenge.
@@ -292,7 +299,7 @@ Tools:
 | `get_block` | block by height or hash, with transaction ids (pages of 25) |
 | `get_recent_blocks` | the 10 most recent blocks |
 | `get_transaction` | transaction with prevouts, witnesses and a P2MR summary (which leaf each P2MR input spent through) |
-| `get_address` | balance, UTXOs and transactions of an address |
+| `get_address` | balance, UTXO count and total, the largest UTXOs (`utxo_limit`, default 25) and the newest transactions (`tx_limit`, default 10; older pages with `after_txid`) |
 | `get_recent_p2mr_transactions` | newest transactions that create or spend P2MR outputs |
 | `get_tripwire` | Tripwire status |
 | `get_mempool` | mempool size and recommended fee rates |
@@ -302,14 +309,22 @@ Tools:
 | `validate_address` | `validateaddress` on the node |
 | `broadcast_transaction` | broadcast raw transaction hex |
 | `faucet_info` | faucet balance, limits, recent claims |
-| `faucet_claim` | send test coins to an address; the server solves the proof of work; limited per client IP |
+| `faucet_claim` | send test coins to an address; no proof of work needed from you; limited per client IP and address |
 | `wallet_create` | new P2MR wallet (`pqc`, `hybrid`, `pqc_secp256k1` or `hybrid_secp256k1`; the `*_secp256k1` kinds add a secp256k1 key to the ECC leaf, `p521(P,X)`, and for `hybrid_secp256k1` to the PQC leaf, key type 0x07); returns the secrets, address and descriptor |
-| `wallet_status` | balance, UTXOs, history of a wallet |
+| `wallet_status` | balance, the largest UTXOs and newest transactions of a wallet (same `utxo_limit` / `tx_limit` as `get_address`), leaves and keys |
 | `wallet_send` | build, sign (leaf `pqc` or `ecc`), check against the node's rules, broadcast |
 | `wallet_export_backup` | encrypt secrets into a backup the web wallet can restore |
 | `wallet_import_backup` | decrypt a web wallet backup into secrets |
 
 Resources: `shrincsnet://docs/llms-full.txt` (this document) and `shrincsnet://network` (parameters as JSON). Prompt: `p2mr_walkthrough`.
+
+Limits and good use:
+
+- **Rate limit:** 2 requests per second per client IP, bursts of 20. Over it, the server answers HTTP 429. Call tools one at a time, and after a 429 wait a second and retry.
+- **Waiting for confirmations:** blocks come about every 150 s. Check every 30 s or so; faster polling only uses up the rate limit.
+- **Lists are capped:** `get_address` and `wallet_status` return counts and totals, the 25 largest UTXOs and the 10 newest transactions. A busy address can have hundreds of UTXOs. Raise `utxo_limit` (max 500) or `tx_limit` (max 25) only when you need the detail, and page older transactions by passing `next_after_txid` back as `after_txid`. `utxo_limit: 0` skips the UTXO list and its totals.
+- **Your own wallet:** use `wallet_status`. It also sees the wallet's transactions that are still in the node's mempool.
+- **Address data is cached:** it can be up to 10 s old. To follow a transaction you just sent, use `get_transaction` with its txid.
 
 Wallet tools are stateless. The caller passes the `secrets` object returned by `wallet_create` with each call, and the server neither stores nor logs it.
 

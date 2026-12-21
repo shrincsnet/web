@@ -518,7 +518,9 @@ def solve(challenge, bits):
     } catch (e) { peers.textContent = 'unknown'; }
   }
   refresh();
-  setInterval(refresh, 30000);
+  // poll only while the tab is visible; catch up as soon as it is shown again
+  setInterval(() => document.hidden || refresh(), 30000);
+  document.addEventListener('visibilitychange', () => document.hidden || refresh());
 
   // live list of recent P2MR (witness v2) transactions, from /api/p2mr/recent (p2mr-feed.service)
   const EXPLORER = 'https://mempool.shrincsnet.com';
@@ -602,7 +604,9 @@ def solve(challenge, bits):
     rows.replaceChildren(...out);
   }
   refreshLive();
-  setInterval(refreshLive, 15000);
+  // poll only while the tab is visible; catch up as soon as it is shown again
+  setInterval(() => document.hidden || refreshLive(), 15000);
+  document.addEventListener('visibilitychange', () => document.hidden || refreshLive());
 
   // block strip
   const SHOW = 7, MAX_WEIGHT = 4e6, MAX_VSIZE = 1e6, INTERVAL = 150;
@@ -664,7 +668,9 @@ def solve(challenge, bits):
     } catch (e) { /* keep the last view */ }
   }
   refreshChain();
-  setInterval(refreshChain, 10000);
+  // poll only while the tab is visible; catch up as soon as it is shown again
+  setInterval(() => document.hidden || refreshChain(), 10000);
+  document.addEventListener('visibilitychange', () => document.hidden || refreshChain());
   setInterval(() => {   // tick the countdown and ages without refetching
     const n = document.querySelector('#next-blk .ba');
     if (n) n.textContent = countdown();
