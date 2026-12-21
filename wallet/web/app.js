@@ -1,4 +1,5 @@
 import init, { WalletCore, newSecrets, shrincsSignatureSize } from './pkg/wallet_core.js';
+import { addressTxs, pace } from './history.js';
 import * as store from './store.js';
 
 const TREE_DEPTH = 64;          // unbalanced SHRINCS tree: 65 stateful signatures
@@ -36,7 +37,7 @@ function flash(el, msg, kind = 'error') {
 async function api(path, opts) {
   const r = await fetch(`/api${path}`, opts);
   const body = await r.text();
-  if (!r.ok) throw new Error(body || `${r.status} ${r.statusText}`);
+  if (!r.ok) throw Object.assign(new Error(body || `${r.status} ${r.statusText}`), { status: r.status });
   return body;
 }
 const apiJson = async (path) => JSON.parse(await api(path));
@@ -154,6 +155,11 @@ function lock() {
 
 function openWallet() {
   show('view-wallet');
+  $('balance').textContent = '–';
+  $('balance-detail').textContent = '';
+  $('history').replaceChildren();
+  $('history-empty').hidden = true;
+  flash('send-msg', '');
   $('address').textContent = info.address;
   $('address-link').href = `${EXPLORER}/address/${info.address}`;
   $('faucet-link').href = `${FAUCET}/?address=${info.address}`;
@@ -184,44 +190,41 @@ async function renderState() {
   return rec;
 }
 
+// Match the per-IP limits in deploy/nginx/shrincsnet.conf, leaving room for tip and fee reads.
+const getPage = pace(apiJson, 2, 14);
+const getHex = pace(api, 10, 90);
+
 async function txHex(txid) {
   let hex = await store.cachedTxHex(txid);
-  if (!hex) { hex = await api(`/tx/${txid}/hex`); await store.cacheTxHex(txid, hex); }
+  if (!hex) { hex = await getHex(`/tx/${txid}/hex`); await store.cacheTxHex(txid, hex); }
   return hex;
-}
-
-async function addressTxs(address) {
-  const all = await apiJson(`/address/${address}/txs`);
-  let confirmed = all.filter((t) => t.status.confirmed);
-  while (confirmed.length >= 25) {  // the API pages confirmed history 25 at a time
-    const page = await apiJson(`/address/${address}/txs/chain/${confirmed[confirmed.length - 1].txid}`);
-    if (!page.length) break;
-    all.push(...page); confirmed = page;
-  }
-  return all;
 }
 
 let syncing = false;
 async function sync() {
   if (!core || syncing) return;
+  const wallet = core;
   syncing = true;
   $('sync-status').textContent = 'syncing…';
   try {
-    const [height, hash, txs, tw] = await Promise.all([
-      api('/blocks/tip/height'), api('/blocks/tip/hash'), addressTxs(info.address),
+    const [height, hash, tw] = await Promise.all([
+      api('/blocks/tip/height'), api('/blocks/tip/hash'),
       apiJson('/v1/p2mr/tripwire').catch(() => null),
     ]);
+    if (core !== wallet) return;
+    const txs = await addressTxs(info.address, getPage, txHex);
+    if (core !== wallet) return;
     const now = Math.floor(Date.now() / 1000);
     const data = {
       tip: { height: Number(height), hash },
-      txs: await Promise.all(txs.map(async (t) => ({
-        hex: await txHex(t.txid),
+      txs: txs.map((t) => ({
+        hex: t.hex,
         block: t.status.confirmed ? { height: t.status.block_height, hash: t.status.block_hash } : null,
         block_time: t.status.confirmed ? t.status.block_time : null,
         seen: now,
         prevouts: t.vin.filter((v) => v.prevout).map((v) => ({
           txid: v.txid, vout: v.vout, value: v.prevout.value, script_hex: v.prevout.scriptpubkey })),
-      }))),
+      })),
     };
     const listed = new Set(txs.map((t) => t.txid));
     for (const [txid, p] of ownPending) {
@@ -229,14 +232,18 @@ async function sync() {
       else data.txs.push({ hex: p.hex, block: null, block_time: null, seen: now, prevouts: [] });
     }
     savePending();
-    if (!core) return;
     core.apply(data);
     tripped = !!tw?.tripped;
     renderBalances();
     $('sync-status').textContent = `synced at height ${sats(height)}`;
+    return true;
   } catch (err) {
-    $('sync-status').textContent = `sync failed: ${err.message}`;
-  } finally { syncing = false; }
+    if (core === wallet) $('sync-status').textContent = `sync failed: ${err.message}`;
+  } finally {
+    syncing = false;
+    // A wallet opened during this sync skipped its initial refresh.
+    if (core && core !== wallet) sync();
+  }
 }
 
 function renderBalances() {
@@ -291,8 +298,12 @@ async function review(e) {
   if (!(fee >= 1 && fee <= 10000)) return flash('send-msg', 'Enter a fee rate between 1 and 10000 sat/vB.');
   if (leaf === 'ecc' && tripped) return flash('send-msg', 'The Tripwire is tripped: the P-521 leaf can no longer be spent.');
   try {
-    await sync();
+    const wallet = core;
+    const synced = await sync();
+    if (core !== wallet) return;
+    if (!synced) return flash('send-msg', 'Wait for a successful sync, then review again.');
     const rec = await store.getState(info.shrincs_pubkey);
+    if (core !== wallet) return;
     const next = leaf === 'pqc' && rec && rec.next !== null ? BigInt(rec.next) : undefined;
     const built = core.build(to, BigInt(amount), drain, fee, leaf, next);
     pending = { built, leaf, to };
