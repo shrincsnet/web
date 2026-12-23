@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""P2MR signet faucet: a small, dependency-free web faucet for a custom signet.
+"""SHRINCSnet faucet: a small, dependency-free web faucet for a custom signet (Hashstone rules).
 
 Config comes from environment variables (see /etc/p2mr-faucet/faucet.env).
 Anti-abuse: a hashcash-style proof of work solved in the browser, plus
@@ -213,7 +213,7 @@ def info():
         "limits": {"default_sats": DEFAULT_SATS, "max_sats": MAX_SATS, "min_sats": MIN_SATS,
                    "cooldown_secs": COOLDOWN, "daily_cap_sats": DAILY_CAP},
         "network": {"signetchallenge": SIGNET_CHALLENGE, "seed_node": SEED_NODE,
-                    "signetblocktime": 150, "p2mr_activation": "p2mr@1"},
+                    "signetblocktime": 150, "testactivationheight": "hashstone@1"},
     }
     _info_cache.update(t=time.time(), v=v)
     return v

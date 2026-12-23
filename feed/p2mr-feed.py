@@ -1,9 +1,19 @@
 #!/usr/bin/env python3
-"""Writes the recent P2MR (segwit v2) transactions of the signet to a JSON file.
+"""Writes the recent Hashstone transactions of the signet to a JSON file.
 
 Polls the local bitcoind every POLL seconds: new blocks (getblock verbosity 3, which
-carries prevouts) and the mempool. A transaction is listed if it creates a P2MR output
-or spends one; each spend is classified by its leaf version (0xc2 PQC, 0xc4 ECC).
+carries prevouts) and the mempool. A transaction is listed if it creates a P2MR (BIP 360,
+witness v2) output, spends one, or spends a Taproot leaf of version 0xc2 (bip-tapscript-c2).
+
+Each listed input has a kind in "spends":
+  "p2mr_c2"     P2MR spend through a leaf of version 0xc2
+  "p2mr_c0"     P2MR spend through a leaf of version 0xc0 (BIP 342 tapscript)
+  "p2mr_0xNN"   P2MR spend through another leaf version (valid without running, non-standard)
+  "p2mr_unknown" P2MR spend without a script path witness
+  "taproot_c2"  Taproot script path spend through a leaf of version 0xc2
+"keys" lists the key types found in the 0xc2 leaves the transaction spends, by the size of a
+push directly before OP_CHECKSIG, OP_CHECKSIGVERIFY or OP_CHECKSIGADD: 32 bytes "secp256k1",
+48 "shrincs", 66 "p521". Keys of 48 or 66 bytes mean nothing special in leaf version 0xc0.
 """
 import base64, json, os, sys, time, urllib.request
 
@@ -14,6 +24,11 @@ POLL = int(os.environ.get('POLL', '10'))
 KEEP = int(os.environ.get('KEEP', '25'))        # confirmed txs kept in the list
 MAX_SCAN = int(os.environ.get('MAX_SCAN', '2000'))  # deepest first scan
 P2MR = 'witness_v2_p2mr'
+TAPROOT = 'witness_v1_taproot'
+LEAF_C0, LEAF_C2 = 0xc0, 0xc2
+CHECKSIG = {0xac, 0xad, 0xba}  # OP_CHECKSIG, OP_CHECKSIGVERIFY, OP_CHECKSIGADD
+KEY_TYPES = {32: 'secp256k1', 48: 'shrincs', 66: 'p521'}  # by key size, in leaf version 0xc2
+KEY_ORDER = ['secp256k1', 'shrincs', 'p521']
 
 pw = open(os.path.join(os.environ['CREDENTIALS_DIRECTORY'], 'rpcpass')).read().strip()
 AUTH = 'Basic ' + base64.b64encode(f'{RPC_USER}:{pw}'.encode()).decode()
@@ -29,20 +44,66 @@ def rpc(method, *params):
     return res['result']
 
 
-def leaf_kind(witness):
+def script_path(witness):
+    """(leaf version, script bytes) of a script path spend, or None."""
     w = list(witness or [])
     if len(w) >= 2 and w[-1].startswith('50'):   # annex
         w.pop()
-    if not w:
-        return 'unknown'
-    lv = int(w[-1][:2], 16) & 0xfe
-    return {0xc2: 'pqc', 0xc4: 'ecc'}.get(lv, f'0x{lv:02x}')
+    if len(w) < 2 or not w[-1]:
+        return None
+    return int(w[-1][:2], 16) & 0xfe, bytes.fromhex(w[-2])
+
+
+def ops(script):
+    """(opcode, size of its push) of each operation of a script, until the end or a truncated push."""
+    i = 0
+    while i < len(script):
+        op = script[i]
+        i += 1
+        size = 0
+        if 0x01 <= op <= 0x4b:
+            size = op
+        elif op in (0x4c, 0x4d, 0x4e):
+            n = {0x4c: 1, 0x4d: 2, 0x4e: 4}[op]
+            if i + n > len(script):
+                return
+            size = int.from_bytes(script[i:i + n], 'little')
+            i += n
+        if i + size > len(script):
+            return
+        i += size
+        yield op, size
+
+
+def c2_key_types(script):
+    """Key types pushed directly before OP_CHECKSIG* in a leaf script of version 0xc2."""
+    found, prev = set(), 0
+    for op, size in ops(script):
+        if op in CHECKSIG and prev in KEY_TYPES:
+            found.add(KEY_TYPES[prev])
+        prev = size
+    return found
 
 
 def classify(tx):
     outs = [o for o in tx['vout'] if o['scriptPubKey'].get('type') == P2MR]
-    spends = [leaf_kind(i.get('txinwitness')) for i in tx['vin']
-              if i.get('prevout', {}).get('scriptPubKey', {}).get('type') == P2MR]
+    spends, keys = [], set()
+    for i in tx['vin']:
+        kind = i.get('prevout', {}).get('scriptPubKey', {}).get('type')
+        if kind not in (P2MR, TAPROOT):
+            continue
+        sp = script_path(i.get('txinwitness'))
+        if kind == P2MR:
+            if sp is None:
+                spends.append('p2mr_unknown')
+                continue
+            spends.append({LEAF_C2: 'p2mr_c2', LEAF_C0: 'p2mr_c0'}.get(sp[0], f'p2mr_0x{sp[0]:02x}'))
+        elif sp is not None and sp[0] == LEAF_C2:
+            spends.append('taproot_c2')
+        else:
+            continue   # Taproot key path or 0xc0 leaf: nothing new
+        if sp[0] == LEAF_C2:
+            keys |= c2_key_types(sp[1])
     if not outs and not spends:
         return None
     fee = tx.get('fee')
@@ -51,6 +112,7 @@ def classify(tx):
         'outputs': len(outs),
         'value': sum(round(o['value'] * 1e8) for o in outs),
         'spends': spends,
+        'keys': [k for k in KEY_ORDER if k in keys],
         'vsize': tx['vsize'],
         'fee': round(fee * 1e8) if fee is not None else None,
     }

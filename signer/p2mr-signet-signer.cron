@@ -1,4 +1,4 @@
-# Sign + mine a P2MR signet block whenever one is due (target 150s)
+# Sign + mine a SHRINCSnet (Hashstone) block whenever one is due (target 150s)
 SHELL=/bin/bash
 PATH=/usr/local/bin:/usr/bin:/bin
 * * * * * bitcoin /usr/local/bin/p2mr-signet-sign >> /var/log/bitcoin-signer/signer.log 2>&1

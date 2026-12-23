@@ -1,5 +1,5 @@
 [Unit]
-Description=mempool/electrs, full-index Electrum and Esplora server (P2MR signet)
+Description=mempool/electrs, full-index Electrum and Esplora server (SHRINCSnet, Hashstone)
 Documentation=https://github.com/mempool/electrs
 After=bitcoind.service
 Wants=bitcoind.service
@@ -15,7 +15,7 @@ Group=mempool-electrs
 StateDirectory=mempool-electrs
 ExecStart=/usr/local/bin/mempool-electrs \
     --network signet \
-    --magic 984eae2d \
+    --magic 96f62c79 \
     --daemon-dir /etc/mempool-electrs \
     --daemon-rpc-addr 127.0.0.1:38332 \
     --jsonrpc-import \

@@ -1,6 +1,9 @@
 #!/bin/bash
 # Cron-driven signet signer/miner: signs and mines one block when the tip is
 # due (>= TARGET seconds old). Run as the 'bitcoin' user from /etc/cron.d.
+# MINER is contrib/signet/miner from the node's source (shrincsnet/bitcoin-dev, branch
+# hashstone-pr7-signet). The 'signer' wallet must hold the key of the signet challenge
+# 512103ccf1…9a51ae; the wallet lives in the network's datadir, /var/lib/bitcoind/signet_792cf696.
 set -euo pipefail
 TARGET=150                      # must match signetblocktime
 CLI="/usr/local/bin/bitcoin-cli -conf=/etc/bitcoin/bitcoin.conf -datadir=/var/lib/bitcoind -rpcwallet=signer"

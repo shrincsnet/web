@@ -1,5 +1,5 @@
 [Unit]
-Description=P2MR signet faucet (port 8081)
+Description=SHRINCSnet faucet (port 8081)
 After=bitcoind.service network-online.target
 Wants=bitcoind.service
 
