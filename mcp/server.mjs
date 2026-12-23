@@ -64,7 +64,7 @@ const NETWORK = {
   },
   repositories: [
     { repo: 'https://github.com/shrincsnet/bitcoin-dev', branch: 'hashstone-pr7-signet', role: 'node: bitcoin-hashstone/bitcoin#7 (Hashstone reference implementation, Bitcoin Core 32.99) plus -signetblocktime (shrincsnet/bitcoin-dev#130)' },
-    { repo: 'https://github.com/shrincsnet/mempool', branch: '26-12-08-p2mr-shrincs-p521', role: 'explorer (mempool v3.3.2 + P2MR)' },
+    { repo: 'https://github.com/shrincsnet/mempool', branch: 'hashstone-rules', role: 'explorer (mempool v3.3.2 + P2MR and Hashstone)' },
   ],
   proposal: {
     name: 'Hashstone',

@@ -5,12 +5,24 @@
 Key facts:
 
 - Network parameters (consensus-critical): `signetchallenge=512103ccf12d97810579693a7dc0b44666bd89cb6b04a7f08a01cf10bceb2388d94c9a51ae`, `signetblocktime=150` (a block about every 150 s), `testactivationheight=hashstone@1`. Network magic `792cf696`. Seed node `shrincsnet.com:38333`.
-- SHRINCSnet restarted on a new chain for Hashstone. Coins, transactions and proposals of the previous chain do not carry over.
+- SHRINCSnet restarted on a new chain for Hashstone on 2026-12-23; see "Network reset" below. Coins, transactions and proposals of the previous chain do not carry over.
+- Prebuilt node binaries (commit 8067cc7; Linux x86_64 and aarch64, Windows), each with a `bitcoin.conf` for this network: https://shrincsnet.com/#downloads, checksums at https://shrincsnet.com/downloads/SHA256SUMS.
 - Leaf version 0xc2: BIP 342 tapscript with stack elements and pushes up to 6,000 bytes, and three key types. Validation weight per non-empty signature: 50 secp256k1, 160 stateful SHRINCS, 750 stateless SHRINCS, 201 P-521. `key_version` in the signature message: 0x00, 0x03, 0x04. Signatures: 64 bytes, SHRINCS 548–4,615 (stateful) or 5,777 (stateless), P-521 132; each optionally followed by a hash type byte (not 0x00).
 - Leaf version 0xc0 is unchanged BIP 342 tapscript (48- and 66-byte keys are unknown types there). Other leaf versions are anyone-can-spend. No opcode is added.
 - Relay: witness items up to 5,778 bytes are standard in 0xc2 leaves; 0xc0 keeps the 80-byte limit.
 - No wallet signs Hashstone spends yet. The web wallet and the MCP wallet tools, built for the previous rules, are disabled. Sign with the node's test framework (see llms-full.txt), check with `testmempoolaccept`, then broadcast.
 - SHRINCS is stateful: never sign twice at one position with the same key; stateless signatures are always safe.
+
+## Network reset (2026-12-23)
+
+SHRINCSnet was restarted from the genesis block at 13:16 UTC on 2026-12-23 to run Hashstone. The previous chain is retired.
+
+- Previous chain: challenge `512103e315631984f5d5cbe7e95fe0cf05e9807e90a951c63fa4c01935e59286fb612551ae`, magic `2dae4e98`, heights 0 to 8511. It ran the Delving Bitcoin design ("Waystone": P2MR leaves 0xc2 PQC and 0xc4 ECC), HashCover (`OP_CHECKSHRINCS*` in 0xc0 tapscript, from height 1850) and P-521 keys in 0xc0 tapscript (from height 6990). None of these rules exist on the new chain; in particular 0xc2 now means bip-tapscript-c2.
+- New chain: the challenge and magic above, deployment `hashstone` active from height 1, node from [bitcoin-hashstone/bitcoin#7](https://github.com/bitcoin-hashstone/bitcoin/pull/7) plus `-signetblocktime`.
+- Nothing carries over: balances, UTXOs, txids, addresses' history and block hashes of the previous chain are gone. Get new coins from the faucet.
+- Node operators: install the new binaries (or build `hashstone-pr7-signet`) and use the new `bitcoin.conf`. Nodes with the old challenge cannot connect. The new chain lives in `<datadir>/signet_792cf696`; the old `signet/` directory can be deleted.
+- Do not use wallets built for the previous rules (the old web wallet, bdk-dev `feat/p2mr`, MCP wallet tools before 2.0): they put keys in 0xc2/0xc4 leaves the old way, and coins sent to such outputs can be lost.
+- MCP server 2.0.0: `status.hashstone_deployment` replaces the `p2mr`, `hashcover` and `p521` deployment fields; transaction summaries are under `hashstone`; the wallet tools return "not available".
 
 ## MCP server
 
@@ -44,7 +56,7 @@ Using the MCP server well:
 
 - [shrincsnet/bitcoin-dev, branch hashstone-pr7-signet](https://github.com/shrincsnet/bitcoin-dev/tree/hashstone-pr7-signet): the node, [bitcoin-hashstone/bitcoin#7](https://github.com/bitcoin-hashstone/bitcoin/pull/7) (the Hashstone reference implementation, Bitcoin Core 32.99) plus `-signetblocktime` ([shrincsnet/bitcoin-dev#130](https://github.com/shrincsnet/bitcoin-dev/pull/130)).
 - [bitcoin-hashstone/bips, branch hashstone](https://github.com/bitcoin-hashstone/bips/tree/hashstone): the BIP drafts and test vectors.
-- [shrincsnet/mempool, branch 26-12-08-p2mr-shrincs-p521](https://github.com/shrincsnet/mempool/tree/26-12-08-p2mr-shrincs-p521): the explorer (mempool v3.3.2 + P2MR decoding).
+- [shrincsnet/mempool, branch hashstone-rules](https://github.com/shrincsnet/mempool/tree/hashstone-rules): the explorer (mempool v3.3.2 + P2MR and Hashstone decoding, [shrincsnet/mempool#33](https://github.com/shrincsnet/mempool/pull/33)).
 - [All shrincsnet repositories](https://github.com/orgs/shrincsnet/repositories).
 
 ## Optional

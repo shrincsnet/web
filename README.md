@@ -23,7 +23,7 @@ whose signature opcodes take secp256k1, SHRINCS and P-521 Schnorr keys. The node
 | Web wallet (disabled) | https://wallet.shrincsnet.com | [`wallet/`](wallet) |
 | Faucet | https://faucet.shrincsnet.com | [`faucet/`](faucet) |
 | MCP server for agents | https://mcp.shrincsnet.com | [`mcp/`](mcp) |
-| Explorer + REST API | https://mempool.shrincsnet.com | [shrincsnet/mempool](https://github.com/shrincsnet/mempool/tree/26-12-08-p2mr-shrincs-p521) |
+| Explorer + REST API | https://mempool.shrincsnet.com | [shrincsnet/mempool](https://github.com/shrincsnet/mempool/tree/hashstone-rules) |
 | Electrum | `ssl://electrs.shrincsnet.com:50002` | [mempool/electrs](https://github.com/mempool/electrs) (full index; `deploy/systemd/mempool-electrs.service`) |
 | Electrum over WebSocket | `wss://shrincsnet.com/electrum-websocket` | same mempool/electrs, bridged by [websocat](https://github.com/vi/websocat) 1.14.2 (`deploy/systemd/electrs-ws.service`) |
 | Seed node (P2P) | `shrincsnet.com:38333` | [shrincsnet/bitcoin-dev](https://github.com/shrincsnet/bitcoin-dev/tree/hashstone-pr7-signet), branch `hashstone-pr7-signet` |

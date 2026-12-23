@@ -4,7 +4,20 @@
 
 Short index: https://shrincsnet.com/llms.txt
 
-SHRINCSnet restarted on a new chain, with a new signet challenge, to run Hashstone. Coins, transactions and proposals of the previous chain do not carry over, and its wallets (the web wallet, the MCP wallet tools, bdk-dev `feat/p2mr`) must not be used here: they put keys in leaf versions that mean something else under Hashstone.
+SHRINCSnet restarted on a new chain on 2026-12-23, with a new signet challenge, to run Hashstone (see "Network reset"). Coins, transactions and proposals of the previous chain do not carry over, and its wallets (the web wallet, the MCP wallet tools, bdk-dev `feat/p2mr`) must not be used here: they put keys in leaf versions that mean something else under Hashstone.
+
+## Network reset (2026-12-23)
+
+SHRINCSnet was restarted from the genesis block at 13:16 UTC on 2026-12-23 to run Hashstone. The previous chain is retired.
+
+- Previous chain: challenge `512103e315631984f5d5cbe7e95fe0cf05e9807e90a951c63fa4c01935e59286fb612551ae`, magic `2dae4e98`, heights 0 to 8511. It ran the Delving Bitcoin design ("Waystone": P2MR leaves 0xc2 PQC and 0xc4 ECC), HashCover (`OP_CHECKSHRINCS*` in 0xc0 tapscript, from height 1850) and P-521 keys in 0xc0 tapscript (from height 6990). None of these rules exist on the new chain; in particular 0xc2 now means bip-tapscript-c2.
+- New chain: the challenge and magic above, deployment `hashstone` active from height 1, node from [bitcoin-hashstone/bitcoin#7](https://github.com/bitcoin-hashstone/bitcoin/pull/7) plus `-signetblocktime`.
+- Nothing carries over: balances, UTXOs, txids, addresses' history and block hashes of the previous chain are gone. Get new coins from the faucet.
+- Node operators: install the new binaries (or build `hashstone-pr7-signet`) and use the new `bitcoin.conf`. Nodes with the old challenge cannot connect. The new chain lives in `<datadir>/signet_792cf696`; the old `signet/` directory can be deleted.
+- Do not use wallets built for the previous rules (the old web wallet, bdk-dev `feat/p2mr`, MCP wallet tools before 2.0): they put keys in 0xc2/0xc4 leaves the old way, and coins sent to such outputs can be lost.
+- MCP server 2.0.0: `status.hashstone_deployment` replaces the `p2mr`, `hashcover` and `p521` deployment fields; transaction summaries are under `hashstone`; the wallet tools return "not available".
+
+Why: the previous chain ran two proposals side by side (the Delving Bitcoin design and HashCover). Hashstone, the joint proposal that replaced them, reuses leaf version 0xc2 with a different meaning, so it could not be activated on the old chain without breaking existing outputs. A reset with a new signet challenge keeps old and new nodes on separate networks.
 
 ## Network parameters
 
@@ -49,7 +62,7 @@ addnode=shrincsnet.com:38333
 | [shrincsnet/bitcoin-dev](https://github.com/shrincsnet/bitcoin-dev/tree/hashstone-pr7-signet) | `hashstone-pr7-signet` | The node: [bitcoin-hashstone/bitcoin#7](https://github.com/bitcoin-hashstone/bitcoin/pull/7) (Bitcoin Core 32.99 with P2MR, leaf version 0xc2, SHRINCS and P-521 verifiers) plus `-signetblocktime` ([#130](https://github.com/shrincsnet/bitcoin-dev/pull/130)) |
 | [bitcoin-hashstone/bitcoin](https://github.com/bitcoin-hashstone/bitcoin/pull/7) | PR #7 | The Hashstone reference implementation |
 | [bitcoin-hashstone/bips](https://github.com/bitcoin-hashstone/bips/tree/hashstone) | `hashstone` | The BIP drafts and test vectors ([#4](https://github.com/bitcoin-hashstone/bips/pull/4)) |
-| [shrincsnet/mempool](https://github.com/shrincsnet/mempool/tree/26-12-08-p2mr-shrincs-p521) | `26-12-08-p2mr-shrincs-p521` | The explorer: mempool v3.3.2 plus P2MR outputs, spends and script trees |
+| [shrincsnet/mempool](https://github.com/shrincsnet/mempool/tree/hashstone-rules) | `hashstone-rules` | The explorer: mempool v3.3.2 plus P2MR outputs, Hashstone spends (0xc2 key types) and script trees ([#33](https://github.com/shrincsnet/mempool/pull/33)) |
 
 All shrincsnet repositories: https://github.com/orgs/shrincsnet/repositories
 
@@ -139,7 +152,19 @@ cmake -B build
 cmake --build build -j"$(nproc)"
 ```
 
-Use the `bitcoin.conf` from "Network parameters" above. Prebuilt binaries for this node are not published yet; the archives of the previous network's node do not work on this chain.
+Use the `bitcoin.conf` from "Network parameters" above.
+
+Or download prebuilt binaries from https://shrincsnet.com/#downloads (built with the depends system from commit [8067cc7](https://github.com/shrincsnet/bitcoin-dev/commit/8067cc7); not reproducible, not signed; no GUI). Each archive contains `bitcoind`, `bitcoin-cli`, `bitcoin-tx`, `bitcoin-util`, `bitcoin-wallet`, `bitcoin` and a `bitcoin.conf` for this network.
+
+| Platform | File | sha256 |
+|---|---|---|
+| Linux x86_64 (glibc 2.38+) | [shrincsnet-bitcoin-8067cc7-x86_64-linux-gnu.tar.gz](https://shrincsnet.com/downloads/shrincsnet-bitcoin-8067cc7-x86_64-linux-gnu.tar.gz) | `e32a50513f66981da054e7bec8685b3fece7106ed9775b9c3bab8b2be78c5a18` |
+| Linux aarch64 (glibc 2.38+) | [shrincsnet-bitcoin-8067cc7-aarch64-linux-gnu.tar.gz](https://shrincsnet.com/downloads/shrincsnet-bitcoin-8067cc7-aarch64-linux-gnu.tar.gz) | `7efa6687c6dd3537cb142236b3fcf69fde83383c09ba9e8e81bcc29ef3065a10` |
+| Windows 10/11 x86_64 | [shrincsnet-bitcoin-8067cc7-win64.zip](https://shrincsnet.com/downloads/shrincsnet-bitcoin-8067cc7-win64.zip) | `07da63ce9ded0eb748d0f23f350410c9c6a2ddfe2e1ba2be11c196a4cdca6b2b` |
+
+Checksums: https://shrincsnet.com/downloads/SHA256SUMS. Start with `bitcoind -conf=<path to the archive's bitcoin.conf>`.
+
+Archives of the previous network's node (commit dd4b243 and earlier) do not work on this chain.
 
 - `getdeploymentinfo` lists the buried deployment `hashstone` (active from height 1).
 - `-testactivationheight=hashstone@<height>` sets its height (on regtest it is 1 by default).

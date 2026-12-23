@@ -313,7 +313,7 @@
         <td class="m"><a href="https://github.com/bitcoin-hashstone/bips/tree/hashstone">hashstone</a></td>
         <td class="d">The BIP drafts and their test vectors (<a href="https://github.com/bitcoin-hashstone/bips/pull/4">#4</a>)</td></tr>
       <tr><td class="m"><a href="https://github.com/shrincsnet/mempool">mempool</a></td>
-        <td class="m"><a href="https://github.com/shrincsnet/mempool/tree/26-12-08-p2mr-shrincs-p521">26-12-08-p2mr-shrincs-p521</a></td>
+        <td class="m"><a href="https://github.com/shrincsnet/mempool/tree/hashstone-rules">hashstone-rules</a></td>
         <td class="d">The explorer, mempool v3.3.2 plus P2MR outputs, spends and script trees</td></tr>
     </table>
   </section>
@@ -396,8 +396,22 @@ addnode=shrincsnet.com:38333</pre>
 <!-- downloads:start -->
   <section id="downloads">
     <h2>Downloads</h2>
-    <p>Prebuilt binaries of the Hashstone node are not published yet. Build from source (<a href="#node">Run a node</a>).
-      The archives of the previous network's node do not work on this chain.</p>
+    <p>Prebuilt <code>bitcoind</code>, <code>bitcoin-cli</code>, <code>bitcoin-tx</code>, <code>bitcoin-util</code>,
+      <code>bitcoin-wallet</code> and <code>bitcoin</code>, built with the depends system from commit
+      <a href="https://github.com/shrincsnet/bitcoin-dev/commit/8067cc7"><code>8067cc7</code></a>. No GUI.
+      Each archive includes a <code>bitcoin.conf</code> for this network. Not reproducible builds and not signed:
+      check the hash against <a href="/downloads/SHA256SUMS">SHA256SUMS</a>, or build from source.</p>
+    <table class="dl">
+      <colgroup><col class="w-plat"><col></colgroup>
+      <tr><th>Platform</th><th>File</th></tr>
+      <tr><td>Linux <code class="arch">x86_64</code><small>glibc 2.38+: Ubuntu 24.04, Debian 13, Fedora 39 or newer</small></td><td class="m"><a href="/downloads/shrincsnet-bitcoin-8067cc7-x86_64-linux-gnu.tar.gz">shrincsnet-bitcoin-8067cc7-x86_64-linux-gnu.tar.gz</a><small>23.5 MB</small><span class="sha">sha256 e32a50513f66981da054e7bec8685b3fece7106ed9775b9c3bab8b2be78c5a18</span></td></tr>
+      <tr><td>Linux <code class="arch">aarch64</code><small>arm64, glibc 2.38+: Raspberry Pi 4/5 (64-bit OS), Graviton, Ampere</small></td><td class="m"><a href="/downloads/shrincsnet-bitcoin-8067cc7-aarch64-linux-gnu.tar.gz">shrincsnet-bitcoin-8067cc7-aarch64-linux-gnu.tar.gz</a><small>22.0 MB</small><span class="sha">sha256 7efa6687c6dd3537cb142236b3fcf69fde83383c09ba9e8e81bcc29ef3065a10</span></td></tr>
+      <tr><td>Windows <code class="arch">x86_64</code><small>Windows 10 or 11, 64-bit</small></td><td class="m"><a href="/downloads/shrincsnet-bitcoin-8067cc7-win64.zip">shrincsnet-bitcoin-8067cc7-win64.zip</a><small>22.9 MB</small><span class="sha">sha256 07da63ce9ded0eb748d0f23f350410c9c6a2ddfe2e1ba2be11c196a4cdca6b2b</span></td></tr>
+    </table>
+<pre>sha256sum -c --ignore-missing SHA256SUMS
+tar xzf shrincsnet-bitcoin-8067cc7-x86_64-linux-gnu.tar.gz
+cd shrincsnet-bitcoin-8067cc7-x86_64-linux-gnu
+bin/bitcoind -conf="$PWD/bitcoin.conf" -daemon</pre>
   </section>
 <!-- downloads:end -->
 
@@ -504,7 +518,7 @@ def solve(challenge, bits):
   <footer>
     Source: <a href="https://github.com/shrincsnet">github.com/shrincsnet</a> ·
     Hashstone: <a href="https://hashstone.org/">hashstone.org</a> ·
-    explorer: <a href="https://github.com/shrincsnet/mempool/tree/26-12-08-p2mr-shrincs-p521">shrincsnet/mempool</a> ·
+    explorer: <a href="https://github.com/shrincsnet/mempool/tree/hashstone-rules">shrincsnet/mempool</a> ·
     <a href="https://github.com/orgs/shrincsnet/repositories">all repositories</a>.
   </footer>
 
