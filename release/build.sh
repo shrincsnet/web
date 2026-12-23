@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Portable release binaries of the P2MR node, built with Bitcoin Core's depends system.
+# Portable release binaries of the SHRINCSnet (Hashstone) node, built with Bitcoin Core's depends system.
 # Usage: build.sh [HOST ...]   (default: x86_64-linux-gnu aarch64-linux-gnu x86_64-w64-mingw32)
 set -uo pipefail
 
@@ -16,7 +16,8 @@ mkdir -p "$OUT" "$LOGS"
 readme() {  # $1 = dir
   cat > "$1/README.txt" <<EOF
 SHRINCSnet - Bitcoin Post-Quantum Signet Test Network
-Built from https://github.com/shrincsnet/bitcoin-dev branch 26-12-08-p2mr-shrincs-p521, commit $COMMIT.
+Built from https://github.com/shrincsnet/bitcoin-dev branch hashstone-pr7-signet, commit $COMMIT:
+the Hashstone reference implementation (bitcoin-hashstone/bitcoin#7) plus -signetblocktime.
 Prototype consensus code that nobody has reviewed. Test coins only.
 
 Start: bitcoind -conf=<path to the bitcoin.conf in this archive>
@@ -27,9 +28,9 @@ signet=1
 txindex=1
 
 [signet]
-signetchallenge=512103e315631984f5d5cbe7e95fe0cf05e9807e90a951c63fa4c01935e59286fb612551ae
+signetchallenge=512103ccf12d97810579693a7dc0b44666bd89cb6b04a7f08a01cf10bceb2388d94c9a51ae
 signetblocktime=150
-testactivationheight=p2mr@1
+testactivationheight=hashstone@1
 addnode=shrincsnet.com:38333
 EOF
 }

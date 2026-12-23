@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>P2MR Signet Faucet</title>
+<title>SHRINCSnet Faucet</title>
 <style>
   :root {
     --bg: #0e1116; --panel: #161b22; --line: #262d37; --text: #e6e9ee; --muted: #8b95a3;
@@ -54,10 +54,11 @@
 <body>
 <main>
   <header>
-    <div class="tag">Custom signet · P2MR · SHRINCS · P-521</div>
-    <h1>P2MR Signet Faucet</h1>
-    <p class="lede">Free test coins for the post-quantum Pay-to-Merkle-Root signet. These coins have no value. Paste any address on this
-      network — including a <code>tb1z…</code> P2MR address — and pick an amount.</p>
+    <div class="tag">Custom signet · Hashstone · P2MR · SHRINCS · P-521</div>
+    <h1>SHRINCSnet Faucet</h1>
+    <p class="lede">Free test coins for SHRINCSnet, a post-quantum signet running Hashstone. These coins have no value. Paste any address on this
+      network — including a <code>tb1z…</code> P2MR address — and pick an amount. Only fund outputs whose scripts you can sign for under the
+      Hashstone rules.</p>
   </header>
 
   <div class="stats">
@@ -86,7 +87,7 @@
   <section>
     <h2>Join the network <button class="copy" id="copy" type="button">Copy</button></h2>
     <pre id="conf">Loading…</pre>
-    <p class="lede" style="margin-top:12px;font-size:13px">Needs a <code>bitcoind</code> built from the P2MR / SHRINCS / P-521 branch.
+    <p class="lede" style="margin-top:12px;font-size:13px">Needs a <code>bitcoind</code> built from the Hashstone node (<a href="https://github.com/shrincsnet/bitcoin-dev/tree/hashstone-pr7-signet">shrincsnet/bitcoin-dev, branch <code>hashstone-pr7-signet</code></a>).
       Every node must use exactly these consensus settings.</p>
   </section>
 
@@ -194,7 +195,7 @@ async function loadInfo(first) {
 [signet]
 signetchallenge=${N.signetchallenge}
 signetblocktime=${N.signetblocktime}
-testactivationheight=${N.p2mr_activation}
+testactivationheight=${N.testactivationheight}
 addnode=${N.seed_node}`;
       $("limits").innerHTML = "";
       for (const t of [`Up to ${fmt(L.max_sats)} sBTC per request`,
