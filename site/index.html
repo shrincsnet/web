@@ -181,6 +181,12 @@
     td { border: 0; padding: 0 0 2px; }
     td.m { white-space: normal; overflow-wrap: anywhere; padding-top: 4px; }
     colgroup { display: none; }
+    /* the key type table loses its header row: label each value */
+    table.keys td:first-child { font-weight: 600; }
+    table.keys td:nth-child(n+3)::before { display: inline-block; min-width: 96px; font: 600 .72rem var(--mono); color: var(--muted); }
+    table.keys td:nth-child(3)::before { content: "key_version"; }
+    table.keys td:nth-child(4)::before { content: "signature"; }
+    table.keys td:nth-child(5)::before { content: "weight"; }
   }
 </style>
 </head>
@@ -246,7 +252,7 @@
     <p>The signature opcodes pick the scheme by the length of the public key. A script for one key is <code>&lt;pk&gt; OP_CHECKSIG</code> whatever its type,
       and a 2-of-3 across all three schemes is
       <code>&lt;secp256k1&gt; OP_CHECKSIG &lt;p521&gt; OP_CHECKSIGADD &lt;shrincs&gt; OP_CHECKSIGADD OP_2 OP_NUMEQUAL</code>.</p>
-    <table>
+    <table class="keys">
       <tr><th>Key</th><th>Scheme</th><th><code>key_version</code></th><th>Signature</th><th>Weight per check</th></tr>
       <tr><td class="m">32 B</td><td class="d">secp256k1, <a href="https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki">BIP 340</a></td><td class="m">0x00</td><td class="d">64 B</td><td class="d">50</td></tr>
       <tr><td class="m">48 B</td><td class="d">SHRINCS, <a href="https://github.com/bitcoin/bips/pull/2407">BIP 363</a></td><td class="m">0x03</td><td class="d">548–4,615 B stateful, 5,777 B stateless</td><td class="d">160 stateful, 750 stateless</td></tr>
@@ -370,8 +376,7 @@ signetblocktime=150
 testactivationheight=hashstone@1
 addnode=shrincsnet.com:38333</pre>
     <p>The network magic is <code>792cf696</code>, and the node keeps this chain in the <code>signet_792cf696</code> directory of its datadir.
-      <code>getdeploymentinfo</code> lists one deployment for the new rules, <code>hashstone</code>, active from height 1.
-      A node without Hashstone follows the chain (it is a soft fork) but does not check its rules.</p>
+      <code>getdeploymentinfo</code> lists one deployment for the new rules, <code>hashstone</code>, active from height 1.</p>
     <p>The node's wallet can pay to P2MR and Taproot addresses but cannot sign for <code>0xc2</code> leaves or P2MR outputs. To build and sign those spends, use
       the test framework of the same tree: <code>test/functional/feature_tapscript_c2.py</code> (<code>0xc2</code> leaves with SHRINCS keys, in Taproot and P2MR),
       <code>feature_p521_tapscript.py</code> (P-521 keys) and <code>feature_p2mr.py</code> (P2MR outputs). The signers are

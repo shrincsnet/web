@@ -139,7 +139,7 @@ cmake -B build
 cmake --build build -j"$(nproc)"
 ```
 
-Use the `bitcoin.conf` from "Network parameters" above. A node without Hashstone still follows the chain (soft fork) but does not check its rules. Prebuilt binaries for this node are not published yet; the archives of the previous network's node do not work on this chain.
+Use the `bitcoin.conf` from "Network parameters" above. Prebuilt binaries for this node are not published yet; the archives of the previous network's node do not work on this chain.
 
 - `getdeploymentinfo` lists the buried deployment `hashstone` (active from height 1).
 - `-testactivationheight=hashstone@<height>` sets its height (on regtest it is 1 by default).

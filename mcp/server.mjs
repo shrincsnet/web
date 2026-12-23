@@ -438,8 +438,8 @@ Read the resource shrincsnet://docs/llms-full.txt for the consensus rules and AP
   }));
 
   // -- wallet (disabled) --
-  // The wallet core builds P2MR outputs for the network's previous rules (leaf 0xc2 with typed keys,
-  // leaf 0xc4). Under Hashstone those leaves are spendable by others, so the tools stay registered
+  // The wallet core builds P2MR outputs for the network's previous rules (leaves with typed keys).
+  // Under Hashstone those leaves are spendable by others, so the tools stay registered
   // (clients may have cached them) but refuse to run.
   const WALLET_OFF = 'Not available on the Hashstone network yet: the wallet tools built outputs for SHRINCSnet\'s previous rules, which are not safe under Hashstone. '
     + 'Sign Hashstone spends with the node\'s test framework (see network_info proposal.signing), check them with test_transaction, and broadcast with broadcast_transaction.';

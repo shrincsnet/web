@@ -10,7 +10,7 @@ whose signature opcodes take secp256k1, SHRINCS and P-521 Schnorr keys. The node
 > Test coins only. The consensus code and the SHRINCS / P-521 code have not been reviewed.
 
 > The web wallet (`wallet/`) and the MCP wallet tools were built for the network's previous rules
-> (P2MR leaf 0xc2 with typed keys, leaf 0xc4) and are disabled until they support Hashstone: nginx
+> (P2MR leaves with typed keys) and are disabled until they support Hashstone: nginx
 > redirects wallet.shrincsnet.com to the homepage, and the MCP `wallet_*` tools return an error.
 
 ![Homepage](docs/screenshots/homepage.png)
