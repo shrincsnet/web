@@ -280,6 +280,20 @@ function seenShrincsCounters(spends, secrets, shrincsPubkey) {
   return { used, next: used.size ? Math.max(...used.keys()) + 1 : 0 };
 }
 
+// One wallet_send at a time per wallet. The counter guard reads the wallet's broadcast spends,
+// then signs, then broadcasts, so two overlapping calls (a client retry while the first is still
+// running, two agents holding the same secrets) would read the same history and both sign with
+// the same counter. Keyed by address and held in memory only while a send is running; nothing
+// about the wallet is kept. It covers this process only: it cannot order sends made through
+// another server or tool.
+const sending = new Map();
+async function oneAtATime(address, fn) {
+  const run = (sending.get(address) ?? Promise.resolve()).then(fn);
+  const done = run.catch(() => {});
+  sending.set(address, done);
+  try { return await run; } finally { if (sending.get(address) === done) sending.delete(address); }
+}
+
 // What each leaf of each wallet kind signs with.
 const LEAVES = {
   pqc: { pqc: 'shrincs(S): SHRINCS (key type 0x01, 49 B key)', ecc: 'p521(P): P-521 (66 B key, 132 B signature)' },
@@ -556,16 +570,20 @@ Without shrincs_counter SHRINCS signs statelessly (5,777 B, always safe). With s
     if (!wasm.WalletCore.isValidAddress(to)) throw new UserError('not a valid signet address');
     if (leaf === 'ecc' && shrincs_counter != null) throw new UserError('shrincs_counter only applies to leaf "pqc"');
     const core = openWallet(secrets);
-    try {
+    try { return await oneAtATime(core.address(), async () => {
       const { spends } = await syncWallet(core);
       if (leaf === 'pqc' && shrincs_counter != null) {
         // Refuse a counter at or below one this wallet has already signed with: signing twice
         // with one counter leaks the one-time key, and the node cannot tell.
-        const seen = seenShrincsCounters(spends, secrets, core.keyInfo().shrincs_pubkey);
+        const key = core.keyInfo();
+        const seen = seenShrincsCounters(spends, secrets, key.shrincs_pubkey);
         if (shrincs_counter < seen.next) {
+          const advice = seen.next < (key.stateful_capacity ?? 0)
+            ? `Use shrincs_counter ${seen.next} or higher (see wallet_status next_shrincs_counter), or omit shrincs_counter to sign statelessly.`
+            : 'This wallet has no stateful counter left; omit shrincs_counter to sign statelessly.';
           throw new UserError(seen.used.has(shrincs_counter)
-            ? `shrincs_counter ${shrincs_counter} was already used by this wallet (transaction ${seen.used.get(shrincs_counter)}); signing with it again would leak the one-time key. Nothing was signed. Use shrincs_counter ${seen.next} or higher (see wallet_status next_shrincs_counter), or omit shrincs_counter to sign statelessly.`
-            : `shrincs_counter ${shrincs_counter} is below a counter this wallet has already used (${seen.next - 1}), so it may have signed before. Nothing was signed. Use shrincs_counter ${seen.next} or higher (see wallet_status next_shrincs_counter), or omit shrincs_counter to sign statelessly.`);
+            ? `shrincs_counter ${shrincs_counter} was already used by this wallet (transaction ${seen.used.get(shrincs_counter)}); signing with it again would leak the one-time key. Nothing was signed. ${advice}`
+            : `shrincs_counter ${shrincs_counter} is below a counter this wallet has already used (${seen.next - 1}), so it may have signed before. Nothing was signed. ${advice}`);
         }
       }
       fee_rate ??= Math.max(1, (await apiJson('/fees/recommended')).halfHourFee ?? 1);
@@ -592,7 +610,7 @@ Without shrincs_counter SHRINCS signs statelessly (5,777 B, always safe). With s
         if (used.length) result.warning = 'Counters in shrincs_counters_used are now spent even though this transaction was not broadcast. Never reuse them.';
       }
       return result;
-    } finally { core.free(); }
+    }); } finally { core.free(); }
   }));
 
   server.registerTool('wallet_export_backup', {
