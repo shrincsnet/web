@@ -213,7 +213,7 @@ def info():
         "limits": {"default_sats": DEFAULT_SATS, "max_sats": MAX_SATS, "min_sats": MIN_SATS,
                    "cooldown_secs": COOLDOWN, "daily_cap_sats": DAILY_CAP},
         "network": {"signetchallenge": SIGNET_CHALLENGE, "seed_node": SEED_NODE,
-                    "signetblocktime": 150, "testactivationheight": "hashstone@1"},
+                    "signetblocktime": 150, "testactivationheight": ["hashstone@1", "waystone@4800"]},
     }
     _info_cache.update(t=time.time(), v=v)
     return v

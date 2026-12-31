@@ -54,11 +54,11 @@
 <body>
 <main>
   <header>
-    <div class="tag">Custom signet · Hashstone · P2MR · SHRINCS · P-521</div>
+    <div class="tag">Custom signet · Hashstone · Waystone · P2MR · SHRINCS · P-521</div>
     <h1>SHRINCSnet Faucet</h1>
-    <p class="lede">Free test coins for SHRINCSnet, a post-quantum signet running Hashstone. These coins have no value. Paste any address on this
-      network — including a <code>tb1z…</code> P2MR address — and pick an amount. Only fund outputs whose scripts you can sign for under the
-      Hashstone rules.</p>
+    <p class="lede">Free test coins for SHRINCSnet, a post-quantum signet running Hashstone and Waystone. These coins have no value. Paste any address on this
+      network — including <code>tb1z…</code> P2MR and <code>tb1r…</code> Waystone addresses — and pick an amount. Only fund outputs whose scripts you can
+      sign for. The <a href="https://wallet.shrincsnet.com">web wallet</a> makes Waystone addresses.</p>
   </header>
 
   <div class="stats">
@@ -72,7 +72,7 @@
     <h2>Request coins</h2>
     <form id="f" autocomplete="off">
       <label for="addr">Signet address</label>
-      <input id="addr" type="text" placeholder="tb1q… / tb1p… / tb1z…" spellcheck="false" required>
+      <input id="addr" type="text" placeholder="tb1q… / tb1p… / tb1z… / tb1r…" spellcheck="false" required>
       <div class="amounts" id="amts"></div>
       <button class="go" id="go" type="submit">Send coins</button>
       <div id="status" role="status" aria-live="polite"></div>
@@ -87,7 +87,7 @@
   <section>
     <h2>Join the network <button class="copy" id="copy" type="button">Copy</button></h2>
     <pre id="conf">Loading…</pre>
-    <p class="lede" style="margin-top:12px;font-size:13px">Needs a <code>bitcoind</code> built from the Hashstone node (<a href="https://github.com/shrincsnet/bitcoin-dev/tree/hashstone-pr7-signet">shrincsnet/bitcoin-dev, branch <code>hashstone-pr7-signet</code></a>).
+    <p class="lede" style="margin-top:12px;font-size:13px">Needs a <code>bitcoind</code> built from the Hashstone node (<a href="https://github.com/shrincsnet/bitcoin-dev/tree/waystone-hashstone">shrincsnet/bitcoin-dev, branch <code>waystone-hashstone</code></a>).
       Every node must use exactly these consensus settings.</p>
   </section>
 
@@ -195,7 +195,7 @@ async function loadInfo(first) {
 [signet]
 signetchallenge=${N.signetchallenge}
 signetblocktime=${N.signetblocktime}
-testactivationheight=${N.testactivationheight}
+${N.testactivationheight.map((d) => 'testactivationheight=' + d).join('\n')}
 addnode=${N.seed_node}`;
       $("limits").innerHTML = "";
       for (const t of [`Up to ${fmt(L.max_sats)} sBTC per request`,
