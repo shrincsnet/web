@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SHRINCSNET Wallet - Bitcoin Post-Quantum Signet Test Network</title>
-<meta name="description" content="A browser wallet for SHRINCSnet: receive to and spend from P2MR addresses with SHRINCS and P-521 signatures. Keys stay in your browser.">
+<meta name="description" content="A browser wallet for SHRINCSnet: receive to and spend from Waystone addresses with SHRINCS, P-521 and secp256k1 signatures. Keys stay in your browser.">
 <meta name="theme-color" content="#121110">
 <link rel="icon" type="image/svg+xml" href="/signet-logo.svg">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -12,7 +12,7 @@
 <meta property="og:site_name" content="SHRINCSNET">
 <meta property="og:url" content="https://wallet.shrincsnet.com/">
 <meta property="og:title" content="SHRINCSNET Wallet - Bitcoin Post-Quantum Signet Test Network">
-<meta property="og:description" content="Receive to and spend from P2MR addresses with SHRINCS and P-521 signatures, in your browser.">
+<meta property="og:description" content="Receive to and spend from Waystone addresses with SHRINCS, P-521 and secp256k1 signatures, in your browser.">
 <meta property="og:image" content="https://shrincsnet.com/og-card.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -43,10 +43,10 @@
   <div class="view" id="view-start" hidden>
     <div class="intro">
       <h1>Wallet</h1>
-      <p>A P2MR wallet for this signet. It holds one SHRINCS key and one P-521 key, and receives to a single
-        <code>tb1z</code> address whose script tree has a post-quantum leaf and a P-521 leaf.
+      <p>A <a href="https://shrincsnet.com/#waystone">Waystone</a> wallet for this signet. It receives to a single
+        <code>tb1r</code> address whose script tree has a post-quantum (PQC) leaf and an elliptic-curve (ECC) leaf, and can spend through either.
         Keys are generated and kept in this browser, encrypted with your passphrase. Nothing secret leaves the page.</p>
-      <p class="warn">Test coins only. The SHRINCS and P-521 code is unreviewed.</p>
+      <p class="warn">Test coins only. The signing code is unreviewed.</p>
     </div>
 
     <section>
@@ -54,9 +54,13 @@
       <form id="create-form" class="form">
         <fieldset class="choice">
           <label><input type="radio" name="kind" value="pqc" checked>
-            <span><b>SHRINCS + P-521</b><small>PQC leaf <code>pk_mr(shrincs)</code>, ECC leaf <code>pk_mr(p521)</code></small></span></label>
+            <span><b>SHRINCS</b><small>PQC leaf: SHRINCS. ECC leaf: P-521</small></span></label>
           <label><input type="radio" name="kind" value="hybrid">
-            <span><b>Hybrid + P-521</b><small>PQC leaf <code>pk_mr(hybrid(shrincs,p521))</code> needs both signatures; ECC leaf <code>pk_mr(p521)</code></small></span></label>
+            <span><b>Hybrid</b><small>PQC leaf: one key that needs P-521 and SHRINCS signatures. ECC leaf: P-521</small></span></label>
+          <label><input type="radio" name="kind" value="pqc_secp256k1">
+            <span><b>SHRINCS, with secp256k1</b><small>PQC leaf: SHRINCS. ECC leaf: one key that needs secp256k1 and P-521 signatures</small></span></label>
+          <label><input type="radio" name="kind" value="hybrid_secp256k1">
+            <span><b>Hybrid of all three</b><small>PQC leaf: one key that needs secp256k1, P-521 and SHRINCS signatures. ECC leaf: secp256k1 and P-521</small></span></label>
         </fieldset>
         <label class="field">Passphrase<input id="create-pass" type="password" autocomplete="new-password" minlength="10" required></label>
         <label class="field">Repeat passphrase<input id="create-pass2" type="password" autocomplete="new-password" required></label>
@@ -139,11 +143,10 @@
         <fieldset class="choice">
           <legend>Spend through</legend>
           <label><input type="radio" name="leaf" value="pqc" checked>
-            <span><b>PQC leaf</b><small>SHRINCS signature, quantum-resistant</small></span></label>
-          <label><input type="radio" name="leaf" value="ecc" id="ecc-option">
-            <span><b>ECC leaf</b><small>P-521 signature: small and cheap, not quantum-resistant</small></span></label>
+            <span><b>PQC leaf</b><small id="pqc-schemes"></small></span></label>
+          <label><input type="radio" name="leaf" value="ecc">
+            <span><b>ECC leaf</b><small id="ecc-schemes"></small></span></label>
         </fieldset>
-        <p class="msg error" id="ecc-tripped" hidden>The Tripwire is tripped: P-521 leaves can no longer be spent.</p>
         <p class="msg" id="send-msg" hidden></p>
         <button type="submit" class="primary">Review</button>
       </form>
@@ -177,8 +180,8 @@
         <button type="button" id="delete" class="danger">Remove from this browser</button>
       </div>
       <details>
-        <summary>Descriptor</summary>
-        <pre id="descriptor"></pre>
+        <summary>Script tree</summary>
+        <pre id="leaves"></pre>
       </details>
     </section>
 
@@ -190,8 +193,8 @@
   </div>
 
   <footer>
-    Built on <a href="https://github.com/shrincsnet/bdk-dev/tree/feat/p2mr">bdk-dev feat/p2mr</a> and
-    <a href="https://github.com/shrincsnet/rust-miniscript-dev/tree/p2mr">rust-miniscript-dev p2mr</a>, compiled to WebAssembly.
+    <a href="https://github.com/shrincsnet/web/tree/waystone-hashstone/wallet">Source</a>. Signing is
+    <a href="https://github.com/shrincsnet/bdk-dev/tree/waystone-hashstone/crates/wayscript">bdk_wayscript</a>, compiled to WebAssembly.
   </footer>
 </main>
 </body>

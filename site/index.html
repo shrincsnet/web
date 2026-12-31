@@ -308,9 +308,10 @@
     <ul class="props">
       <li><b>Before block 4,800</b> anyone can spend a <code>tb1r...</code> output. Do not fund one earlier.</li>
       <li><b>Not interchangeable.</b> Keys, signatures and signature messages differ from Hashstone's, even for the same scheme.</li>
-      <li><b>No wallet signs Waystone spends yet.</b> Any wallet that can pay to bech32m addresses can fund them. To sign, use
-        <code>test/functional/test_framework/waystone.py</code> in the node's source.</li>
-      <li><b>Explorer.</b> It shows Waystone outputs, but does not decode their scripts yet, and the live list below does not include them.</li>
+      <li><b>Wallets.</b> The <a href="https://wallet.shrincsnet.com">web wallet</a> and the <a href="#agents">MCP wallet tools</a> receive to and spend from Waystone
+        addresses. To sign your own scripts, use <a href="https://github.com/shrincsnet/bdk-dev/tree/waystone-hashstone/crates/wayscript"><code>bdk_wayscript</code></a> (Rust) or
+        <code>test/functional/test_framework/waystone.py</code> in the node's source (Python).</li>
+      <li><b>Explorer.</b> It shows each spend's leaf, key types, signatures and weight budget. Waystone transactions are in the <a href="#p2mr-live">live list</a> below too.</li>
     </ul>
   </section>
 
@@ -319,14 +320,14 @@
     <table>
       <colgroup><col class="w-svc"><col class="w-ep"><col></colgroup>
       <tr><th>Service</th><th>Endpoint</th><th>Notes</th></tr>
-      <tr><td>Explorer</td><td class="m"><a href="https://mempool.shrincsnet.com">https://mempool.shrincsnet.com</a></td><td class="d">mempool, decodes P2MR outputs, witnesses and script trees</td></tr>
+      <tr><td>Explorer</td><td class="m"><a href="https://mempool.shrincsnet.com">https://mempool.shrincsnet.com</a></td><td class="d">mempool, decodes P2MR and Waystone outputs, witnesses and script trees</td></tr>
       <tr><td>REST API</td><td class="m"><a href="https://mempool.shrincsnet.com/docs/api/rest">https://mempool.shrincsnet.com/api</a></td><td class="d">Esplora-compatible, <a href="#api">examples below</a></td></tr>
       <tr><td>Electrum</td><td class="m">electrs.shrincsnet.com:50002</td><td class="d"><a href="https://github.com/mempool/electrs">mempool/electrs</a>, TLS, protocol 1.4</td></tr>
       <tr><td>Electrum WSS</td><td class="m">wss://shrincsnet.com/electrum-websocket</td><td class="d">same server over WebSocket, for browsers: one JSON-RPC message per text frame</td></tr>
       <tr><td>P2P</td><td class="m">shrincsnet.com:38333</td><td class="d">seed node</td></tr>
       <tr><td>Faucet</td><td class="m"><a href="https://faucet.shrincsnet.com">https://faucet.shrincsnet.com</a></td><td class="d">web UI and JSON API, proof-of-work gated</td></tr>
-      <tr><td>Web wallet</td><td class="m d">wallet.shrincsnet.com</td><td class="d"><span class="tag pend">unavailable</span> until it supports Hashstone (<a href="#wallet">why</a>)</td></tr>
-      <tr><td>MCP</td><td class="m"><a href="https://mcp.shrincsnet.com/">https://mcp.shrincsnet.com/mcp</a></td><td class="d">Streamable HTTP, no auth: chain data, node checks, faucet</td></tr>
+      <tr><td>Web wallet</td><td class="m"><a href="https://wallet.shrincsnet.com">https://wallet.shrincsnet.com</a></td><td class="d"><a href="#waystone">Waystone</a> addresses, keys stay in your browser (<a href="#wallet">more</a>)</td></tr>
+      <tr><td>MCP</td><td class="m"><a href="https://mcp.shrincsnet.com/">https://mcp.shrincsnet.com/mcp</a></td><td class="d">Streamable HTTP, no auth: chain data, node checks, faucet, wallet</td></tr>
       <tr><td>LLM docs</td><td class="m"><a href="/llms.txt">/llms.txt</a> · <a href="/llms-full.txt">/llms-full.txt</a></td><td class="d">the whole network in one file, for agents</td></tr>
     </table>
   </section>
@@ -349,8 +350,14 @@
         <td class="m"><a href="https://github.com/bitcoin-hashstone/bips/tree/hashstone">hashstone</a></td>
         <td class="d">The BIP drafts and their test vectors (<a href="https://github.com/bitcoin-hashstone/bips/pull/4">#4</a>)</td></tr>
       <tr><td class="m"><a href="https://github.com/shrincsnet/mempool">mempool</a></td>
-        <td class="m"><a href="https://github.com/shrincsnet/mempool/tree/hashstone-rules">hashstone-rules</a></td>
-        <td class="d">The explorer, mempool v3.3.2 plus P2MR outputs, spends and script trees</td></tr>
+        <td class="m"><a href="https://github.com/shrincsnet/mempool/tree/waystone-hashstone">waystone-hashstone</a></td>
+        <td class="d">The explorer, mempool v3.3.2 plus P2MR and Waystone outputs, spends and script trees</td></tr>
+      <tr><td class="m"><a href="https://github.com/shrincsnet/bdk-dev">bdk-dev</a></td>
+        <td class="m"><a href="https://github.com/shrincsnet/bdk-dev/tree/waystone-hashstone">waystone-hashstone</a></td>
+        <td class="d">Waystone signing in Rust (<code>crates/wayscript</code>), which the wallets use</td></tr>
+      <tr><td class="m"><a href="https://github.com/shrincsnet/web">web</a></td>
+        <td class="m"><a href="https://github.com/shrincsnet/web/tree/waystone-hashstone">waystone-hashstone</a></td>
+        <td class="d">This page, the wallets, the MCP server and the faucet</td></tr>
     </table>
   </section>
 
@@ -381,10 +388,12 @@ claude mcp add --transport http shrincsnet https://mcp.shrincsnet.com/mcp
       <tr><td>Chain</td><td class="m list">network_info, get_tip, get_block, get_recent_blocks, get_transaction, get_address, get_recent_p2mr_transactions, get_mempool</td></tr>
       <tr><td>Node</td><td class="m list">decode_transaction, decode_script, test_transaction, validate_address, broadcast_transaction</td></tr>
       <tr><td>Faucet</td><td class="m list">faucet_info, faucet_claim</td></tr>
+      <tr><td>Wallet</td><td class="m list">wallet_create, wallet_status, wallet_send, wallet_export_backup, wallet_import_backup</td></tr>
     </table>
-    <p><code>get_transaction</code> and <code>get_recent_p2mr_transactions</code> say which inputs spend P2MR outputs or <code>0xc2</code> leaves, and which key types
-      those leaves use. <code>faucet_claim</code> solves the proof of work; claims are limited per IP. The wallet tools are disabled until the wallet
-      supports Hashstone: sign spends with the node's test framework and check them with <code>test_transaction</code>. Try the <code>hashstone_tour</code> prompt.</p>
+    <p><code>get_transaction</code> and <code>get_recent_p2mr_transactions</code> say which inputs spend P2MR or Waystone outputs or <code>0xc2</code> leaves, and which key types
+      those leaves use. <code>faucet_claim</code> solves the proof of work; claims are limited per IP. The wallet tools make and spend
+      <a href="#waystone">Waystone</a> outputs. The server keeps no keys: <code>wallet_create</code> returns them, and the agent passes them with each call. Try the
+      <code>waystone_tour</code> and <code>hashstone_tour</code> prompts.</p>
 
     <h3>llms.txt</h3>
     <p>Point an agent at <a href="/llms.txt">/llms.txt</a> to find its way around, or load
@@ -426,11 +435,14 @@ addnode=shrincsnet.com:38333</pre>
 
   <section id="wallet">
     <h2>Wallets</h2>
-    <p><b>No wallet signs Hashstone spends yet.</b> The web wallet at wallet.shrincsnet.com, the MCP wallet tools and the <code>feat/p2mr</code> branch of
-      <a href="https://github.com/shrincsnet/bdk-dev">bdk-dev</a> were built for SHRINCSnet's previous rules. The addresses they make put keys in leaf
-      versions that mean something else under Hashstone, so coins sent to them can be taken by anyone who sees the script. They are offline until they support Hashstone.</p>
-    <p>Until then, sign with the node's test framework (see <a href="#node">Run a node</a>), check each transaction with <code>testmempoolaccept</code>
-      (or the MCP tool <code>test_transaction</code>), and broadcast it. SHRINCS keys are stateful: never sign twice at the same position with one key, or use stateless signatures.</p>
+    <p>The <a href="https://wallet.shrincsnet.com">web wallet</a> makes a <a href="#waystone">Waystone</a> address (<code>tb1r...</code>) with a post-quantum leaf and an
+      elliptic-curve leaf, and spends through either. Its keys can be SHRINCS, P-521 and secp256k1, alone or combined. They are generated in your browser and stay there, encrypted with
+      your passphrase. The <a href="#agents">MCP wallet tools</a> do the same for agents, and can open its backups.</p>
+    <p>SHRINCS keys are stateful: each stateful signature uses a one-time key, and using one twice exposes the key. The web wallet records each one as used before it signs. A wallet restored
+      from a backup signs statelessly, with larger signatures.</p>
+    <p><b>No wallet signs Hashstone spends.</b> For those, use the node's test framework (see <a href="#node">Run a node</a>), check each transaction with
+      <code>testmempoolaccept</code> (or the MCP tool <code>test_transaction</code>), and broadcast it.</p>
+    <p>Wallets and backups from before the reset of 2026-12-23 are for a chain that no longer exists, and do not open here.</p>
   </section>
 
 <!-- downloads:start -->
@@ -542,16 +554,16 @@ def solve(challenge, bits):
 
   <section id="p2mr-live">
     <div class="live-head">
-      <h2>Recent Hashstone transactions</h2>
+      <h2>Recent Hashstone and Waystone transactions</h2>
       <div class="live-meta" id="live-meta"><span class="dot"></span>connecting…</div>
     </div>
-    <p>The newest transactions on the chain and in the mempool that pay to a P2MR output, spend one
-      (<span class="tag pqc">P2MR 0xc2</span> or <span class="tag ecc">P2MR 0xc0</span> leaf), or spend a <span class="tag hc">Taproot 0xc2</span> leaf,
-      with the key types of the <code>0xc2</code> leaves they spend: <span class="tag">secp256k1</span> <span class="tag pqc">SHRINCS</span> <span class="tag ecc">P-521</span>.
+    <p>The newest transactions on the chain and in the mempool that pay to a P2MR or <span class="tag hc">Waystone</span> output, spend one
+      (for P2MR through a <span class="tag pqc">P2MR 0xc2</span> or <span class="tag ecc">P2MR 0xc0</span> leaf), or spend a <span class="tag hc">Taproot 0xc2</span> leaf,
+      with the key types of the leaves they spend: <span class="tag">secp256k1</span> <span class="tag pqc">SHRINCS</span> <span class="tag ecc">P-521</span>.
       Refreshes every 15 seconds.</p>
     <table>
       <colgroup><col class="w-tx"><col class="w-blk"><col><col class="w-age"></colgroup>
-      <tr><th>Transaction</th><th>Block</th><th>Hashstone</th><th class="w-age">Age</th></tr>
+      <tr><th>Transaction</th><th>Block</th><th>What it does</th><th class="w-age">Age</th></tr>
       <tbody id="live-rows"><tr><td colspan="4" class="d">Loading…</td></tr></tbody>
     </table>
   </section>
@@ -611,9 +623,9 @@ def solve(challenge, bits):
   setInterval(() => document.hidden || refresh(), 30000);
   document.addEventListener('visibilitychange', () => document.hidden || refresh());
 
-  // live list of recent Hashstone transactions (P2MR outputs and spends, Taproot 0xc2 spends), from /api/p2mr/recent (p2mr-feed.service)
+  // live list of recent Hashstone and Waystone transactions (P2MR and Waystone outputs and spends, Taproot 0xc2 spends), from /api/p2mr/recent (p2mr-feed.service)
   const EXPLORER = 'https://mempool.shrincsnet.com';
-  const KINDS = { p2mr_c2: ['pqc', 'P2MR 0xc2'], p2mr_c0: ['ecc', 'P2MR 0xc0'], taproot_c2: ['hc', 'Taproot 0xc2'], p2mr_unknown: ['', 'P2MR'] };
+  const KINDS = { waystone: ['hc', 'Waystone'], waystone_unknown: ['', 'Waystone'], p2mr_c2: ['pqc', 'P2MR 0xc2'], p2mr_c0: ['ecc', 'P2MR 0xc0'], taproot_c2: ['hc', 'Taproot 0xc2'], p2mr_unknown: ['', 'P2MR'] };
   const KEYS = { secp256k1: ['', 'secp256k1'], shrincs: ['pqc', 'SHRINCS'], p521: ['ecc', 'P-521'] };
   const seen = new Set();
   let feedUpdated = 0;
@@ -676,16 +688,18 @@ def solve(challenge, bits):
       const counts = {};
       for (const k of t.spends) counts[k] = (counts[k] || 0) + 1;
       for (const [k, n] of Object.entries(counts)) {
-        // spend kinds of feed/p2mr-feed.py; p2mr_0xNN is a P2MR spend through another leaf version
-        const [cls, label] = KINDS[k] || ['', k.startsWith('p2mr_0x') ? 'P2MR leaf ' + k.slice(5) : k];
+        // spend kinds of feed/p2mr-feed.py; p2mr_0xNN and waystone_0xNN are spends through another leaf version
+        const [cls, label] = KINDS[k] || ['', k.replace(/^p2mr_0x/, 'P2MR leaf 0x').replace(/^waystone_0x/, 'Waystone leaf 0x')];
         c3.append(el('span', 'tag ' + cls, label + ' spend' + (n > 1 ? ' ×' + n : '')));
       }
       for (const k of t.keys || []) {   // key types in the 0xc2 leaves spent
         const [cls, label] = KEYS[k] || ['', k];
         c3.append(el('span', 'tag ' + cls, label));
       }
-      if (t.outputs) {
-        c3.append(document.createTextNode((t.spends.length ? ' ' : '') + t.outputs + (t.outputs === 1 ? ' output' : ' outputs') + ' · '));
+      const made = [[t.outputs, 'P2MR'], [t.waystone_outputs, 'Waystone']].filter(([n]) => n)
+        .map(([n, type]) => n + ' ' + type + (n === 1 ? ' output' : ' outputs')).join(', ');
+      if (made) {
+        c3.append(document.createTextNode((t.spends.length ? ' ' : '') + made + ' · '));
         c3.append(el('span', 'm', btc(t.value) + ' sBTC'));
       }
 
@@ -694,7 +708,7 @@ def solve(challenge, bits):
       out.push(tr);
     }
     if (!out.length) {
-      const tr = el('tr'), td = el('td', 'd', 'No Hashstone transactions yet.');
+      const tr = el('tr'), td = el('td', 'd', 'No Hashstone or Waystone transactions yet.');
       td.colSpan = 4; tr.append(td); out.push(tr);
     }
     rows.replaceChildren(...out);

@@ -12,7 +12,7 @@ Key facts:
 - Leaf version 0xc2: BIP 342 tapscript with stack elements and pushes up to 6,000 bytes, and three key types. Validation weight per non-empty signature: 50 secp256k1, 160 stateful SHRINCS, 750 stateless SHRINCS, 201 P-521. `key_version` in the signature message: 0x00, 0x03, 0x04. Signatures: 64 bytes, SHRINCS 548–4,615 (stateful) or 5,777 (stateless), P-521 132; each optionally followed by a hash type byte (not 0x00).
 - Leaf version 0xc0 is unchanged BIP 342 tapscript (48- and 66-byte keys are unknown types there). Other leaf versions are anyone-can-spend. No opcode is added.
 - Relay: witness items up to 5,778 bytes are standard in 0xc2 leaves; 0xc0 keeps the 80-byte limit.
-- No wallet signs Hashstone spends yet. The web wallet and the MCP wallet tools, built for the previous rules, are disabled. Sign with the node's test framework (see llms-full.txt), check with `testmempoolaccept`, then broadcast.
+- No wallet signs Hashstone spends (the wallets here make Waystone outputs). Sign with the node's test framework (see llms-full.txt), check with `testmempoolaccept`, then broadcast.
 - SHRINCS is stateful: never sign twice at one position with the same key; stateless signatures are always safe.
 
 ## Waystone (witness v3, from height 4800)
@@ -27,8 +27,8 @@ A second proposal on the same chain: the soft fork `waystone`, active from block
 - The validation weight budget is the size of the input's witness, without the extra 50 of BIP 342.
 - Initial stack elements may be up to 6,000 bytes and pushes up to 520. Elements over 520 bytes can only be moved, dropped, measured with `OP_SIZE` or used by signature opcodes.
 - Relay: annexes, unknown key types, other leaf versions and stack items over 5,973 bytes are non-standard.
-- Signing: no wallet signs these spends yet. Use `test/functional/test_framework/waystone.py` (`WayscriptKey`, `waystone_tree`, `wayscript_msg`); examples in `test/functional/feature_waystone.py`.
-- The explorer does not decode Waystone scripts yet.
+- Signing: the web wallet (https://wallet.shrincsnet.com) and the MCP `wallet_*` tools make and spend Waystone outputs with a PQC leaf and an ECC leaf. For your own scripts use [bdk_wayscript](https://github.com/shrincsnet/bdk-dev/tree/waystone-hashstone/crates/wayscript) (Rust) or `test/functional/test_framework/waystone.py` in the node's repository (Python: `WayscriptKey`, `waystone_tree`, `wayscript_msg`); examples in `test/functional/feature_waystone.py`.
+- The explorer's API has output type `v3_waystone` and decodes leaves, keys and signatures in its transaction pages.
 
 ## Network reset (2026-12-23)
 
@@ -39,7 +39,7 @@ SHRINCSnet was restarted from the genesis block at 13:16 UTC on 2026-12-23 to ru
 - Nothing carries over: balances, UTXOs, txids, addresses' history and block hashes of the previous chain are gone. Get new coins from the faucet.
 - Node operators: install the new binaries (or build `waystone-hashstone`) and use the new `bitcoin.conf`. Nodes with the old challenge cannot connect. The new chain lives in `<datadir>/signet_792cf696`; the old `signet/` directory can be deleted.
 - Do not use wallets built for the previous rules (the old web wallet, bdk-dev `feat/p2mr`, MCP wallet tools before 2.0): they put keys in 0xc2/0xc4 leaves the old way, and coins sent to such outputs can be lost.
-- MCP server 2.0.0: `status.hashstone_deployment` replaces the `p2mr`, `hashcover` and `p521` deployment fields; transaction summaries are under `hashstone`; the wallet tools return "not available".
+- MCP server 2.0.0: `status.hashstone_deployment` replaces the `p2mr`, `hashcover` and `p521` deployment fields; transaction summaries are under `hashstone`; the wallet tools were not available. 2.1.0: they are back and make Waystone outputs, transaction summaries also have `waystone`, and `status.waystone_deployment` is new.
 
 ## MCP server
 
@@ -65,7 +65,7 @@ Using the MCP server well:
 - [Homepage](https://shrincsnet.com): overview, live Hashstone transactions.
 - [Explorer](https://mempool.shrincsnet.com): mempool instance that decodes P2MR outputs, witnesses and script trees. REST API at `https://mempool.shrincsnet.com/api` (Esplora/mempool compatible). Address endpoints are cached for 10 s, so poll an address at most every 10 s. Transaction lookups are not cached. Rate-limited per IP (HTTP 429).
 - [Faucet](https://faucet.shrincsnet.com): web UI and JSON API, proof-of-work gated, rate-limited per IP.
-- Web wallet (wallet.shrincsnet.com): unavailable until it supports Hashstone.
+- Web wallet: https://wallet.shrincsnet.com (Waystone addresses, `tb1r...`; keys stay in the browser).
 - Electrum: `ssl://electrs.shrincsnet.com:50002` (mempool/electrs, protocol 1.4).
 - Electrum over WebSocket: `wss://shrincsnet.com/electrum-websocket` (same server, for browsers; one JSON-RPC message per text frame, max 32 connections per IP).
 
@@ -73,7 +73,7 @@ Using the MCP server well:
 
 - [shrincsnet/bitcoin-dev, branch waystone-hashstone](https://github.com/shrincsnet/bitcoin-dev/tree/waystone-hashstone): the node, [bitcoin-hashstone/bitcoin#7](https://github.com/bitcoin-hashstone/bitcoin/pull/7) (the Hashstone reference implementation, Bitcoin Core 32.99) plus `-signetblocktime` ([shrincsnet/bitcoin-dev#130](https://github.com/shrincsnet/bitcoin-dev/pull/130)) and Waystone in witness v3.
 - [bitcoin-hashstone/bips, branch hashstone](https://github.com/bitcoin-hashstone/bips/tree/hashstone): the BIP drafts and test vectors.
-- [shrincsnet/mempool, branch hashstone-rules](https://github.com/shrincsnet/mempool/tree/hashstone-rules): the explorer (mempool v3.3.2 + P2MR and Hashstone decoding, [shrincsnet/mempool#33](https://github.com/shrincsnet/mempool/pull/33)).
+- [shrincsnet/mempool, branch waystone-hashstone](https://github.com/shrincsnet/mempool/tree/waystone-hashstone): the explorer (mempool v3.3.2 + P2MR, Hashstone and Waystone decoding; Hashstone part in [shrincsnet/mempool#33](https://github.com/shrincsnet/mempool/pull/33)).
 - [All shrincsnet repositories](https://github.com/orgs/shrincsnet/repositories).
 
 ## Optional

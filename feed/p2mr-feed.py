@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Writes the recent Hashstone transactions of the signet to a JSON file.
+"""Writes the recent Hashstone and Waystone transactions of the signet to a JSON file.
 
 Polls the local bitcoind every POLL seconds: new blocks (getblock verbosity 3, which
 carries prevouts) and the mempool. A transaction is listed if it creates a P2MR (BIP 360,
-witness v2) output, spends one, or spends a Taproot leaf of version 0xc2 (bip-tapscript-c2).
+witness v2) or Waystone (witness v3) output, spends one, or spends a Taproot leaf of version
+0xc2 (bip-tapscript-c2). "outputs" counts its P2MR outputs, "waystone_outputs" its Waystone ones,
+and "value" is the sum of both.
 
 Each listed input has a kind in "spends":
   "p2mr_c2"     P2MR spend through a leaf of version 0xc2
@@ -11,9 +13,13 @@ Each listed input has a kind in "spends":
   "p2mr_0xNN"   P2MR spend through another leaf version (valid without running, non-standard)
   "p2mr_unknown" P2MR spend without a script path witness
   "taproot_c2"  Taproot script path spend through a leaf of version 0xc2
+  "waystone"    Waystone spend through a Wayscript leaf (version 0xc2)
+  "waystone_0xNN" Waystone spend through another leaf version (valid without running, non-standard)
+  "waystone_unknown" Waystone spend without a script path witness
 "keys" lists the key types found in the 0xc2 leaves the transaction spends, by the size of a
 push directly before OP_CHECKSIG, OP_CHECKSIGVERIFY or OP_CHECKSIGADD: 32 bytes "secp256k1",
 48 "shrincs", 66 "p521". Keys of 48 or 66 bytes mean nothing special in leaf version 0xc0.
+Wayscript keys count by their key type byte, a hybrid key for each of its schemes.
 """
 import base64, json, os, sys, time, urllib.request
 
@@ -25,9 +31,11 @@ KEEP = int(os.environ.get('KEEP', '25'))        # confirmed txs kept in the list
 MAX_SCAN = int(os.environ.get('MAX_SCAN', '2000'))  # deepest first scan
 P2MR = 'witness_v2_p2mr'
 TAPROOT = 'witness_v1_taproot'
+WAYSTONE = 'witness_v3_waystone'
 LEAF_C0, LEAF_C2 = 0xc0, 0xc2
 CHECKSIG = {0xac, 0xad, 0xba}  # OP_CHECKSIG, OP_CHECKSIGVERIFY, OP_CHECKSIGADD
 KEY_TYPES = {32: 'secp256k1', 48: 'shrincs', 66: 'p521'}  # by key size, in leaf version 0xc2
+WAYSCRIPT_SCHEMES = [(0x01, 'secp256k1', 32), (0x02, 'p521', 66), (0x40, 'shrincs', 48)]  # key type bit, name, size
 KEY_ORDER = ['secp256k1', 'shrincs', 'p521']
 
 pw = open(os.path.join(os.environ['CREDENTIALS_DIRECTORY'], 'rpcpass')).read().strip()
@@ -44,18 +52,19 @@ def rpc(method, *params):
     return res['result']
 
 
-def script_path(witness):
-    """(leaf version, script bytes) of a script path spend, or None."""
+def script_path(witness, mask=0xfe):
+    """(leaf version, script bytes) of a script path spend, or None. The lowest bit of the control
+    byte is no part of the version in Taproot and P2MR; Waystone uses the whole byte."""
     w = list(witness or [])
     if len(w) >= 2 and w[-1].startswith('50'):   # annex
         w.pop()
     if len(w) < 2 or not w[-1]:
         return None
-    return int(w[-1][:2], 16) & 0xfe, bytes.fromhex(w[-2])
+    return int(w[-1][:2], 16) & mask, bytes.fromhex(w[-2])
 
 
 def ops(script):
-    """(opcode, size of its push) of each operation of a script, until the end or a truncated push."""
+    """(opcode, its push) of each operation of a script, until the end or a truncated push."""
     i = 0
     while i < len(script):
         op = script[i]
@@ -72,24 +81,47 @@ def ops(script):
         if i + size > len(script):
             return
         i += size
-        yield op, size
+        yield op, script[i - size:i]
 
 
 def c2_key_types(script):
     """Key types pushed directly before OP_CHECKSIG* in a leaf script of version 0xc2."""
-    found, prev = set(), 0
-    for op, size in ops(script):
-        if op in CHECKSIG and prev in KEY_TYPES:
-            found.add(KEY_TYPES[prev])
-        prev = size
+    found, prev = set(), b''
+    for op, push in ops(script):
+        if op in CHECKSIG and len(prev) in KEY_TYPES:
+            found.add(KEY_TYPES[len(prev)])
+        prev = push
+    return found
+
+
+def wayscript_key_types(script):
+    """The schemes of the keys pushed directly before OP_CHECKSIG* in a Wayscript leaf."""
+    found, prev = set(), b''
+    for op, push in ops(script):
+        if op in CHECKSIG and prev and prev[0] and not prev[0] & ~0x43:
+            schemes = [(name, size) for bit, name, size in WAYSCRIPT_SCHEMES if prev[0] & bit]
+            if len(prev) == 1 + sum(size for _, size in schemes):
+                found |= {name for name, _ in schemes}
+        prev = push
     return found
 
 
 def classify(tx):
     outs = [o for o in tx['vout'] if o['scriptPubKey'].get('type') == P2MR]
+    waystone_outs = [o for o in tx['vout'] if o['scriptPubKey'].get('type') == WAYSTONE]
     spends, keys = [], set()
     for i in tx['vin']:
         kind = i.get('prevout', {}).get('scriptPubKey', {}).get('type')
+        if kind == WAYSTONE:
+            sp = script_path(i.get('txinwitness'), 0xff)
+            if sp is None:
+                spends.append('waystone_unknown')
+            elif sp[0] == LEAF_C2:
+                spends.append('waystone')
+                keys |= wayscript_key_types(sp[1])
+            else:
+                spends.append(f'waystone_0x{sp[0]:02x}')
+            continue
         if kind not in (P2MR, TAPROOT):
             continue
         sp = script_path(i.get('txinwitness'))
@@ -104,13 +136,14 @@ def classify(tx):
             continue   # Taproot key path or 0xc0 leaf: nothing new
         if sp[0] == LEAF_C2:
             keys |= c2_key_types(sp[1])
-    if not outs and not spends:
+    if not outs and not waystone_outs and not spends:
         return None
     fee = tx.get('fee')
     return {
         'txid': tx['txid'],
         'outputs': len(outs),
-        'value': sum(round(o['value'] * 1e8) for o in outs),
+        'waystone_outputs': len(waystone_outs),
+        'value': sum(round(o['value'] * 1e8) for o in outs + waystone_outs),
         'spends': spends,
         'keys': [k for k in KEY_ORDER if k in keys],
         'vsize': tx['vsize'],
@@ -120,7 +153,7 @@ def classify(tx):
 
 hashes = {}       # height -> block hash already scanned
 confirmed = {}    # height -> [entry, ...] in block order
-mempool = {}      # txid -> entry or None (not P2MR)
+mempool = {}      # txid -> entry or None (not listed)
 
 
 def scan_blocks():

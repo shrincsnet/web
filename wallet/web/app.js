@@ -16,13 +16,18 @@ let vault = null;     // stored vault record
 let info = null;      // keyInfo()
 let syncTimer = null;
 let pending = null;   // { built, leaf, to }
-let tripped = false;
 // Transactions this page broadcast that the explorer has not indexed yet (it lags a few seconds).
 // They are fed to the wallet until the explorer lists them, so a quick second send never builds
 // on a coin the first one already spent. Kept for the tab's lifetime, including reloads.
 const PENDING_KEY = 'shrincsnet-wallet-pending';
 const ownPending = new Map(Object.entries(JSON.parse(sessionStorage.getItem(PENDING_KEY) || '{}')));
 const savePending = () => sessionStorage.setItem(PENDING_KEY, JSON.stringify(Object.fromEntries(ownPending)));
+
+const schemes = (type) => [[0x01, 'secp256k1'], [0x02, 'P-521'], [0x40, 'SHRINCS']].filter(([bit]) => type & bit).map(([, name]) => name).join(' + ');
+const hexByte = (n) => `0x${n.toString(16).padStart(2, '0')}`;
+const leafOf = (name) => info.leaves.find((l) => l.leaf === name);
+// What a signature of a key type has besides the SHRINCS part, its hash type byte included.
+const fixedSize = (type) => (type & 0x01 ? 64 : 0) + (type & 0x02 ? 131 : 0) + 1;
 
 // ---- helpers ---------------------------------------------------------------------------------
 
@@ -71,7 +76,8 @@ async function createWallet(e) {
   const button = e.submitter; busy(button, true, 'Generating keys…');
   try {
     const secrets = newSecrets(kind, TREE_DEPTH,
-      crypto.getRandomValues(new Uint8Array(48)), crypto.getRandomValues(new Uint8Array(64)));
+      crypto.getRandomValues(new Uint8Array(48)), crypto.getRandomValues(new Uint8Array(66)),
+      kind.endsWith('_secp256k1') ? crypto.getRandomValues(new Uint8Array(32)) : undefined);
     const w = new WalletCore(secrets);
     const k = w.keyInfo();
     // A fresh key: its stateful path starts at counter 0.
@@ -91,9 +97,9 @@ async function createWallet(e) {
 
 async function sealVault(secrets, k, passphrase) {
   return {
-    format: store.BACKUP_FORMAT, version: 1, network: 'shrincsnet-signet',
+    format: store.BACKUP_FORMAT, version: 2, design: store.DESIGN, network: 'shrincsnet-signet',
     created: new Date().toISOString(), kind: secrets.kind, structure: secrets.structure,
-    address: k.address, descriptor: k.descriptor, shrincs_pubkey: k.shrincs_pubkey,
+    address: k.address, shrincs_pubkey: k.shrincs_pubkey,
     note: 'The SHRINCS signing state is deliberately not part of this file. A wallet restored from it signs statelessly.',
     ...(await store.encryptSecrets(secrets, passphrase)),
   };
@@ -109,6 +115,7 @@ async function restoreWallet(e) {
     let backup;
     try { backup = JSON.parse(await file.text()); } catch { throw new Error('That is not a wallet backup file.'); }
     if (backup.format !== store.BACKUP_FORMAT) throw new Error('That is not a SHRINCSnet wallet backup.');
+    if (backup.design !== store.DESIGN) throw new Error('This backup is of a wallet for SHRINCSnet\'s first chain, which no longer exists. Create a new wallet.');
     const secrets = await store.decryptSecrets(backup, pass);
     const w = new WalletCore(secrets);
     const k = w.keyInfo();
@@ -157,9 +164,10 @@ function openWallet() {
   $('address').textContent = info.address;
   $('address-link').href = `${EXPLORER}/address/${info.address}`;
   $('faucet-link').href = `${FAUCET}/?address=${info.address}`;
-  $('kind-label').textContent = vault.kind === 'hybrid'
-    ? 'hybrid(SHRINCS, P-521) leaf + P-521 leaf' : 'SHRINCS leaf + P-521 leaf';
-  $('descriptor').textContent = info.descriptor;
+  $('kind-label').textContent = info.leaves.map((l) => `${schemes(l.key_type)} leaf`).join(' or ');
+  $('pqc-schemes').textContent = `${schemes(leafOf('pqc').key_type)}: quantum-resistant`;
+  $('ecc-schemes').textContent = `${schemes(leafOf('ecc').key_type)}: small and cheap, not quantum-resistant`;
+  $('leaves').textContent = info.leaves.map((l) => `${l.leaf} leaf, key type ${hexByte(l.key_type)} (${schemes(l.key_type)})\nkey      ${l.pubkey}\nscript   ${l.script}\ncontrol  ${l.control_block}`).join('\n\n');
   renderState();
   sync();
   clearInterval(syncTimer);
@@ -190,15 +198,16 @@ async function txHex(txid) {
   return hex;
 }
 
+// The explorer lists an address's transactions newest first, 10 a page, and goes on after any txid.
 async function addressTxs(address) {
-  const all = await apiJson(`/address/${address}/txs`);
-  let confirmed = all.filter((t) => t.status.confirmed);
-  while (confirmed.length >= 25) {  // the API pages confirmed history 25 at a time
-    const page = await apiJson(`/address/${address}/txs/chain/${confirmed[confirmed.length - 1].txid}`);
-    if (!page.length) break;
-    all.push(...page); confirmed = page;
+  const all = new Map();
+  for (let after = ''; ;) {
+    const page = await apiJson(`/v1/address/${address}/txs${after ? `?after_txid=${after}` : ''}`);
+    const known = all.size;
+    for (const t of page) all.set(t.txid, t);
+    if (page.length < 10 || all.size === known) return [...all.values()];
+    after = page[page.length - 1].txid;
   }
-  return all;
 }
 
 let syncing = false;
@@ -207,9 +216,8 @@ async function sync() {
   syncing = true;
   $('sync-status').textContent = 'syncing…';
   try {
-    const [height, hash, txs, tw] = await Promise.all([
+    const [height, hash, txs] = await Promise.all([
       api('/blocks/tip/height'), api('/blocks/tip/hash'), addressTxs(info.address),
-      apiJson('/v1/p2mr/tripwire').catch(() => null),
     ]);
     const now = Math.floor(Date.now() / 1000);
     const data = {
@@ -231,7 +239,6 @@ async function sync() {
     savePending();
     if (!core) return;
     core.apply(data);
-    tripped = !!tw?.tripped;
     renderBalances();
     $('sync-status').textContent = `synced at height ${sats(height)}`;
   } catch (err) {
@@ -244,9 +251,6 @@ function renderBalances() {
   $('balance').textContent = btc(b.total);
   $('balance-detail').textContent = b.pending
     ? `${sats(b.confirmed)} sats confirmed · ${sats(b.pending)} sats pending` : `${sats(b.confirmed)} sats`;
-  $('ecc-option').disabled = tripped;
-  $('ecc-tripped').hidden = !tripped;
-  if (tripped && $('send-form').leaf.value === 'ecc') $('send-form').leaf.value = 'pqc';
 
   const list = core.transactions();
   const tbody = $('history');
@@ -289,23 +293,23 @@ async function review(e) {
   if (!WalletCore.isValidAddress(to)) return flash('send-msg', 'That is not a valid signet address.');
   if (!drain && !(amount >= 330)) return flash('send-msg', 'Enter an amount of at least 330 sats.');
   if (!(fee >= 1 && fee <= 10000)) return flash('send-msg', 'Enter a fee rate between 1 and 10000 sat/vB.');
-  if (leaf === 'ecc' && tripped) return flash('send-msg', 'The Tripwire is tripped: the P-521 leaf can no longer be spent.');
   try {
     await sync();
     const rec = await store.getState(info.shrincs_pubkey);
     const next = leaf === 'pqc' && rec && rec.next !== null ? BigInt(rec.next) : undefined;
     const built = core.build(to, BigInt(amount), drain, fee, leaf, next);
     pending = { built, leaf, to };
-    const plus = vault.kind === 'hybrid' ? ' plus a 133-byte P-521 signature' : '';
-    const sig = leaf === 'ecc' ? 'P-521 Schnorr, 132 bytes per input'
-      : next === undefined ? `SHRINCS stateless, ${sats(shrincsSignatureSize(vault.structure, undefined))} bytes per input${plus}`
-      : `SHRINCS stateful, from ${sats(shrincsSignatureSize(vault.structure, next))} bytes per input${plus} (uses ${built.inputs} of the remaining stateful signatures)`;
+    const type = leafOf(leaf).key_type, rest = fixedSize(type);
+    const size = (counter) => sats(shrincsSignatureSize(vault.structure, counter) + rest);
+    const sig = leaf === 'ecc' ? `${rest} bytes per input`
+      : next === undefined ? `SHRINCS stateless, ${size(undefined)} bytes per input`
+      : `SHRINCS stateful, from ${size(next)} bytes per input (uses ${built.inputs} of the remaining stateful signatures)`;
     $('review-body').innerHTML = `
       <tr><td>To</td><td class="m">${to}</td></tr>
       <tr><td>Amount</td><td class="m">${sats(drain ? built.amount : amount)} sats${drain ? ' <small>everything, less the fee</small>' : ''}</td></tr>
-      <tr><td>Fee</td><td class="m">${sats(built.fee)} sats <small>at ${built.fee_rate} sat/vB, about ${sats(built.est_vsize)} vB</small></td></tr>
+      <tr><td>Fee</td><td class="m">${sats(built.fee)} sats <small>at ${built.fee_rate.toFixed(2)} sat/vB, ${sats(built.est_vsize)} vB</small></td></tr>
       <tr><td>Inputs</td><td class="m">${built.inputs}</td></tr>
-      <tr><td>Spending leaf</td><td>${leaf === 'ecc' ? 'P-521 (ECC, leaf version 0xc4)' : (vault.kind === 'hybrid' ? 'hybrid SHRINCS + P-521 (PQC, 0xc2)' : 'SHRINCS (PQC, leaf version 0xc2)')}<small>${sig}</small></td></tr>`;
+      <tr><td>Spending leaf</td><td>${schemes(type)} (key type ${hexByte(type)})<small>${sig}</small></td></tr>`;
     $('review').hidden = false;
     $('send-form').hidden = true;
   } catch (err) {
@@ -334,7 +338,7 @@ async function confirmSend() {
     busy(button, true, 'Broadcasting…');
     const txid = (await api('/tx', { method: 'POST', body: signed.tx_hex })).trim();
     ownPending.set(txid, { hex: signed.tx_hex, at: Math.floor(Date.now() / 1000) }); savePending();
-    const sigs = signed.signatures.map((s) => `input ${s.input}: ${s.shrincs ? `SHRINCS ${s.shrincs.toLowerCase()}` : 'P-521'}, ${sats(s.size)} B`).join('; ');
+    const sigs = signed.signatures.map((s) => `input ${s.input}: ${schemes(s.key_type)}${s.shrincs ? ` (${s.shrincs})` : ''}, ${sats(s.size)} B`).join('; ');
     hideReview();
     $('send-form').reset(); loadFees();
     flash('send-msg', '', 'ok');

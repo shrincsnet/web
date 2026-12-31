@@ -1,7 +1,9 @@
 // Browser storage for the SHRINCSnet wallet.
 //
 // Two IndexedDB stores:
-//   vault         the wallet: public metadata plus the secrets, encrypted with the passphrase
+//   vault         the wallet: public metadata plus the secrets, encrypted with the passphrase.
+//                 Its key is 'waystone'. A record under 'wallet' is one of the earlier wallet, for
+//                 SHRINCSnet's first chain: it is left alone.
 //   shrincs_state one record per SHRINCS public key: the next unused stateful counter, or null when
 //                 the key may only sign statelessly. These records are NEVER deleted, not even
 //                 when the wallet is removed, so that re-importing a key on this device can never
@@ -11,6 +13,8 @@ const DB_NAME = 'shrincsnet-wallet';
 const DB_VERSION = 1;
 const PBKDF2_ITERATIONS = 600_000;
 export const BACKUP_FORMAT = 'shrincsnet-wallet-backup';
+export const DESIGN = 'waystone';
+const VAULT = DESIGN;
 
 let dbPromise;
 function db() {
@@ -48,9 +52,9 @@ const req = (r) => new Promise((resolve, reject) => { r.onsuccess = () => resolv
 
 // ---- vault ---------------------------------------------------------------------------------
 
-export const loadVault = () => tx('vault', 'readonly', (s) => req(s.get('wallet')));
-export const saveVault = (v) => tx('vault', 'readwrite', (s) => req(s.put(v, 'wallet')));
-export const deleteVault = () => tx('vault', 'readwrite', (s) => req(s.delete('wallet')));
+export const loadVault = () => tx('vault', 'readonly', (s) => req(s.get(VAULT)));
+export const saveVault = (v) => tx('vault', 'readwrite', (s) => req(s.put(v, VAULT)));
+export const deleteVault = () => tx('vault', 'readwrite', (s) => req(s.delete(VAULT)));
 
 // ---- tx cache (raw transactions are immutable) ---------------------------------------------
 
