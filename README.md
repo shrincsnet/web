@@ -5,7 +5,8 @@ signet running [Hashstone](https://hashstone.org/): Pay-to-Merkle-Root outputs (
 v2) and tapscript leaf version 0xc2 ([bip-tapscript-c2](https://github.com/bitcoin-hashstone/bips/pull/4)),
 whose signature opcodes take secp256k1, SHRINCS and P-521 Schnorr keys. The node is
 [bitcoin-hashstone/bitcoin#7](https://github.com/bitcoin-hashstone/bitcoin/pull/7) plus
-`-signetblocktime` ([shrincsnet/bitcoin-dev#130](https://github.com/shrincsnet/bitcoin-dev/pull/130)).
+`-signetblocktime` ([shrincsnet/bitcoin-dev#130](https://github.com/shrincsnet/bitcoin-dev/pull/130))
+and, from block 4800, [Waystone](https://delvingbitcoin.org/t/waystone-updates/4108) outputs in witness v3.
 
 > Test coins only. The consensus code and the SHRINCS / P-521 code have not been reviewed.
 
@@ -26,7 +27,7 @@ whose signature opcodes take secp256k1, SHRINCS and P-521 Schnorr keys. The node
 | Explorer + REST API | https://mempool.shrincsnet.com | [shrincsnet/mempool](https://github.com/shrincsnet/mempool/tree/hashstone-rules) |
 | Electrum | `ssl://electrs.shrincsnet.com:50002` | [mempool/electrs](https://github.com/mempool/electrs) (full index; `deploy/systemd/mempool-electrs.service`) |
 | Electrum over WebSocket | `wss://shrincsnet.com/electrum-websocket` | same mempool/electrs, bridged by [websocat](https://github.com/vi/websocat) 1.14.2 (`deploy/systemd/electrs-ws.service`) |
-| Seed node (P2P) | `shrincsnet.com:38333` | [shrincsnet/bitcoin-dev](https://github.com/shrincsnet/bitcoin-dev/tree/hashstone-pr7-signet), branch `hashstone-pr7-signet` |
+| Seed node (P2P) | `shrincsnet.com:38333` | [shrincsnet/bitcoin-dev](https://github.com/shrincsnet/bitcoin-dev/tree/waystone-hashstone), branch `waystone-hashstone` |
 
 The web wallet is built on [shrincsnet/bdk-dev](https://github.com/shrincsnet/bdk-dev/tree/feat/p2mr)
 and [shrincsnet/rust-miniscript-dev](https://github.com/shrincsnet/rust-miniscript-dev/tree/p2mr), which implement the previous rules.
@@ -72,6 +73,7 @@ signet=1
 signetchallenge=512103ccf12d97810579693a7dc0b44666bd89cb6b04a7f08a01cf10bceb2388d94c9a51ae
 signetblocktime=150
 testactivationheight=hashstone@1
+testactivationheight=waystone@4800
 addnode=shrincsnet.com:38333
 ```
 

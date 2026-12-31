@@ -16,8 +16,9 @@ mkdir -p "$OUT" "$LOGS"
 readme() {  # $1 = dir
   cat > "$1/README.txt" <<EOF
 SHRINCSnet - Bitcoin Post-Quantum Signet Test Network
-Built from https://github.com/shrincsnet/bitcoin-dev branch hashstone-pr7-signet, commit $COMMIT:
-the Hashstone reference implementation (bitcoin-hashstone/bitcoin#7) plus -signetblocktime.
+Built from https://github.com/shrincsnet/bitcoin-dev branch waystone-hashstone, commit $COMMIT:
+the Hashstone reference implementation (bitcoin-hashstone/bitcoin#7) plus -signetblocktime
+and Waystone in witness v3 (active from block 4800).
 Prototype consensus code that nobody has reviewed. Test coins only.
 
 Start: bitcoind -conf=<path to the bitcoin.conf in this archive>
@@ -31,6 +32,7 @@ txindex=1
 signetchallenge=512103ccf12d97810579693a7dc0b44666bd89cb6b04a7f08a01cf10bceb2388d94c9a51ae
 signetblocktime=150
 testactivationheight=hashstone@1
+testactivationheight=waystone@4800
 addnode=shrincsnet.com:38333
 EOF
 }

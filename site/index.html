@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SHRINCSNET - Bitcoin Post-Quantum Signet Test Network</title>
-<meta name="description" content="Custom Bitcoin signet running Hashstone: P2MR outputs (BIP 360) and tapscript leaf version 0xc2 with secp256k1, SHRINCS and P-521 keys. Explorer and REST API, Electrum server, faucet API and seed node for developers.">
+<meta name="description" content="Custom Bitcoin signet running Hashstone (P2MR outputs and tapscript leaf version 0xc2) and, from block 4,800, Waystone in witness v3, with secp256k1, SHRINCS and P-521 keys. Explorer and REST API, Electrum server, faucet API and seed node for developers.">
 <meta name="theme-color" content="#121110">
 <link rel="icon" type="image/svg+xml" href="/signet-logo.svg">
 <link rel="alternate" type="text/plain" title="llms.txt" href="/llms.txt">
@@ -185,6 +185,7 @@
     table.keys td:first-child { font-weight: 600; }
     table.keys td:nth-child(n+3)::before { display: inline-block; min-width: 96px; font: 600 .72rem var(--mono); color: var(--muted); }
     table.keys td:nth-child(3)::before { content: "key_version"; }
+    table.keys.ws td:nth-child(3)::before { content: "key data"; }
     table.keys td:nth-child(4)::before { content: "signature"; }
     table.keys td:nth-child(5)::before { content: "weight"; }
   }
@@ -226,6 +227,8 @@
     </ul>
     <p>Use it to build, broadcast and inspect Hashstone transactions against a live chain. Hashstone is still being worked out,
       so expect the rules here to change as it does.</p>
+    <p><b>New: <a href="#waystone">Waystone</a> activates at block 4,800</b>, as a soft fork in witness v3, beside Hashstone.
+      If you run a node, <a href="#downloads">upgrade it</a> and add <code>testactivationheight=waystone@4800</code> before that block.</p>
     <p>SHRINCSnet restarted on a new chain, with a new signet challenge, to run Hashstone. Coins and transactions of the previous
       chain, and its proposals, do not carry over.</p>
     <p>Test coins only. The consensus code has not been reviewed.</p>
@@ -245,7 +248,7 @@
         <a href="https://github.com/bitcoin-hashstone/bips/blob/hashstone/bip-p521-schnorr.md">bip-p521-schnorr</a> (<a href="https://github.com/bitcoin-hashstone/bips/pull/4">bitcoin-hashstone/bips#4</a>);
         <a href="https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki">BIP 360</a>; SHRINCS: <a href="https://github.com/bitcoin/bips/pull/2407">BIP 363</a> (bitcoin/bips#2407)</td></tr>
       <tr><td>Reference implementation</td><td class="d"><a href="https://github.com/bitcoin-hashstone/bitcoin/pull/7">bitcoin-hashstone/bitcoin#7</a> (Bitcoin Core); SHRINCSnet runs it with
-        <code>-signetblocktime</code> added (<a href="https://github.com/shrincsnet/bitcoin-dev/pull/130">shrincsnet/bitcoin-dev#130</a>)</td></tr>
+        <code>-signetblocktime</code> (<a href="https://github.com/shrincsnet/bitcoin-dev/pull/130">shrincsnet/bitcoin-dev#130</a>) and <a href="#waystone">Waystone</a> added</td></tr>
     </table>
 
     <h3>Key types in leaf version <code>0xc2</code></h3>
@@ -278,6 +281,39 @@
     </ul>
   </section>
 
+  <section id="waystone">
+    <h2>Waystone</h2>
+    <p>A second post-quantum proposal on the same chain, from <b>block 4,800</b> (deployment <code>waystone</code>). Waystone is a new output type whose
+      leaves run Wayscript, a tapscript with key types that can be combined: one key can require secp256k1, P-521 and SHRINCS signatures together.</p>
+    <p>The drafts use witness v2 and leaf version <code>0xc2</code>, which Hashstone also uses, with other rules. So on SHRINCSnet Waystone outputs are
+      <b>witness v3</b>: <code>OP_3 &lt;32-byte Merkle root&gt;</code>, <code>tb1r...</code> addresses. The rest is as in the drafts, and Hashstone's rules do not change.</p>
+    <table>
+      <colgroup><col class="w-svc"><col></colgroup>
+      <tr><th>What</th><th>Where</th></tr>
+      <tr><td>BIP drafts</td><td class="d"><a href="https://github.com/BitcoinWaystone/bips/pull/1">Wayscript</a>, <a href="https://github.com/BitcoinWaystone/bips/pull/2">Waystone</a> and <a href="https://github.com/BitcoinWaystone/bips/pull/3">Schnorr for secp521r1</a> (BitcoinWaystone/bips#1 to #3)</td></tr>
+      <tr><td>Discussion</td><td class="d"><a href="https://delvingbitcoin.org/t/waystone-updates/4108">Delving Bitcoin</a></td></tr>
+      <tr><td>Implementation</td><td class="d"><a href="https://github.com/shrincsnet/bitcoin-dev/tree/waystone-hashstone">shrincsnet/bitcoin-dev, branch <code>waystone-hashstone</code></a>; notes in
+        <a href="https://github.com/shrincsnet/bitcoin-dev/blob/waystone-hashstone/doc/waystone.md">doc/waystone.md</a></td></tr>
+    </table>
+
+    <h3>Key types in Wayscript</h3>
+    <p>The first byte of a public key is its type. Each bit selects a scheme, and a key with more bits needs a signature of each, in this order.
+      Each signature ends in one hash type byte, which is always present.</p>
+    <table class="keys ws">
+      <tr><th>Type bit</th><th>Scheme</th><th>Key data</th><th>Signature</th><th>Weight per check</th></tr>
+      <tr><td class="m">0x01</td><td class="d">secp256k1, <a href="https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki">BIP 340</a></td><td class="d">32 B</td><td class="d">64 B</td><td class="d">50</td></tr>
+      <tr><td class="m">0x02</td><td class="d">P-521 Schnorr, <a href="https://github.com/BitcoinWaystone/bips/pull/3">secp521r1 draft</a> (not Hashstone's)</td><td class="d">66 B</td><td class="d">131 B</td><td class="d">131</td></tr>
+      <tr><td class="m">0x40</td><td class="d">SHRINCS, <a href="https://github.com/bitcoin/bips/pull/2407">BIP 363</a></td><td class="d">48 B</td><td class="d">548–4,615 B stateful, 5,777 B stateless</td><td class="d">the signature's size</td></tr>
+    </table>
+    <ul class="props">
+      <li><b>Before block 4,800</b> anyone can spend a <code>tb1r...</code> output. Do not fund one earlier.</li>
+      <li><b>Not interchangeable.</b> Keys, signatures and signature messages differ from Hashstone's, even for the same scheme.</li>
+      <li><b>No wallet signs Waystone spends yet.</b> Any wallet that can pay to bech32m addresses can fund them. To sign, use
+        <code>test/functional/test_framework/waystone.py</code> in the node's source.</li>
+      <li><b>Explorer.</b> It shows Waystone outputs, but does not decode their scripts yet, and the live list below does not include them.</li>
+    </ul>
+  </section>
+
   <section id="endpoints">
     <h2>Endpoints</h2>
     <table>
@@ -303,9 +339,9 @@
       <colgroup><col class="w-repo"><col class="w-branch"><col></colgroup>
       <tr><th>Repository</th><th>Branch</th><th>What it adds</th></tr>
       <tr><td class="m"><a href="https://github.com/shrincsnet/bitcoin-dev">bitcoin-dev</a></td>
-        <td class="m"><a href="https://github.com/shrincsnet/bitcoin-dev/tree/hashstone-pr7-signet">hashstone-pr7-signet</a></td>
+        <td class="m"><a href="https://github.com/shrincsnet/bitcoin-dev/tree/waystone-hashstone">waystone-hashstone</a></td>
         <td class="d">The node: <a href="https://github.com/bitcoin-hashstone/bitcoin/pull/7">bitcoin-hashstone/bitcoin#7</a> (Bitcoin Core 32.99 with P2MR, leaf version <code>0xc2</code>,
-          SHRINCS and P-521 verifiers) plus <code>-signetblocktime</code> (<a href="https://github.com/shrincsnet/bitcoin-dev/pull/130">#130</a>)</td></tr>
+          SHRINCS and P-521 verifiers) plus <code>-signetblocktime</code> (<a href="https://github.com/shrincsnet/bitcoin-dev/pull/130">#130</a>) and Waystone in witness v3</td></tr>
       <tr><td class="m"><a href="https://github.com/bitcoin-hashstone/bitcoin">bitcoin-hashstone/bitcoin</a></td>
         <td class="m"><a href="https://github.com/bitcoin-hashstone/bitcoin/pull/7">#7</a></td>
         <td class="d">The reference implementation, upstream of the node above</td></tr>
@@ -359,13 +395,13 @@ claude mcp add --transport http shrincsnet https://mcp.shrincsnet.com/mcp
 
   <section id="node">
     <h2>Run a node</h2>
-    <p>Build the <a href="https://github.com/shrincsnet/bitcoin-dev/tree/hashstone-pr7-signet"><code>hashstone-pr7-signet</code></a>
+    <p>Build the <a href="https://github.com/shrincsnet/bitcoin-dev/tree/waystone-hashstone"><code>waystone-hashstone</code></a>
       branch of <a href="https://github.com/shrincsnet/bitcoin-dev">shrincsnet/bitcoin-dev</a>:</p>
-<pre>git clone -b hashstone-pr7-signet https://github.com/shrincsnet/bitcoin-dev
+<pre>git clone -b waystone-hashstone https://github.com/shrincsnet/bitcoin-dev
 cd bitcoin-dev
 cmake -B build
 cmake --build build -j"$(nproc)"</pre>
-    <p><code>bitcoin.conf</code>. The challenge, block time and activation height are consensus-critical and must match on every node:</p>
+    <p><code>bitcoin.conf</code>. The challenge, block time and activation heights are consensus-critical and must match on every node:</p>
 <pre>signet=1
 txindex=1
 
@@ -374,9 +410,13 @@ txindex=1
 signetchallenge=512103ccf12d97810579693a7dc0b44666bd89cb6b04a7f08a01cf10bceb2388d94c9a51ae
 signetblocktime=150
 testactivationheight=hashstone@1
+testactivationheight=waystone@4800
 addnode=shrincsnet.com:38333</pre>
     <p>The network magic is <code>792cf696</code>, and the node keeps this chain in the <code>signet_792cf696</code> directory of its datadir.
-      <code>getdeploymentinfo</code> lists one deployment for the new rules, <code>hashstone</code>, active from height 1.</p>
+      <code>getdeploymentinfo</code> lists the two deployments of the new rules: <code>hashstone</code>, active from height 1, and
+      <code>waystone</code>, from height 4,800.</p>
+    <p><b>Upgrading:</b> replace the binaries, add the <code>waystone@4800</code> line and restart before block 4,800. The chain and wallets stay.
+      A node without them still follows the chain, but does not check Waystone spends.</p>
     <p>The node's wallet can pay to P2MR and Taproot addresses but cannot sign for <code>0xc2</code> leaves or P2MR outputs. To build and sign those spends, use
       the test framework of the same tree: <code>test/functional/feature_tapscript_c2.py</code> (<code>0xc2</code> leaves with SHRINCS keys, in Taproot and P2MR),
       <code>feature_p521_tapscript.py</code> (P-521 keys) and <code>feature_p2mr.py</code> (P2MR outputs). The signers are
@@ -398,19 +438,19 @@ addnode=shrincsnet.com:38333</pre>
     <h2>Downloads</h2>
     <p>Prebuilt <code>bitcoind</code>, <code>bitcoin-cli</code>, <code>bitcoin-tx</code>, <code>bitcoin-util</code>,
       <code>bitcoin-wallet</code> and <code>bitcoin</code>, built with the depends system from commit
-      <a href="https://github.com/shrincsnet/bitcoin-dev/commit/8067cc7"><code>8067cc7</code></a>. No GUI.
+      <a href="https://github.com/shrincsnet/bitcoin-dev/commit/ace7e8b"><code>ace7e8b</code></a>. No GUI.
       Each archive includes a <code>bitcoin.conf</code> for this network. Not reproducible builds and not signed:
       check the hash against <a href="/downloads/SHA256SUMS">SHA256SUMS</a>, or build from source.</p>
     <table class="dl">
       <colgroup><col class="w-plat"><col></colgroup>
       <tr><th>Platform</th><th>File</th></tr>
-      <tr><td>Linux <code class="arch">x86_64</code><small>glibc 2.38+: Ubuntu 24.04, Debian 13, Fedora 39 or newer</small></td><td class="m"><a href="/downloads/shrincsnet-bitcoin-8067cc7-x86_64-linux-gnu.tar.gz">shrincsnet-bitcoin-8067cc7-x86_64-linux-gnu.tar.gz</a><small>23.5 MB</small><span class="sha">sha256 e32a50513f66981da054e7bec8685b3fece7106ed9775b9c3bab8b2be78c5a18</span></td></tr>
-      <tr><td>Linux <code class="arch">aarch64</code><small>arm64, glibc 2.38+: Raspberry Pi 4/5 (64-bit OS), Graviton, Ampere</small></td><td class="m"><a href="/downloads/shrincsnet-bitcoin-8067cc7-aarch64-linux-gnu.tar.gz">shrincsnet-bitcoin-8067cc7-aarch64-linux-gnu.tar.gz</a><small>22.0 MB</small><span class="sha">sha256 7efa6687c6dd3537cb142236b3fcf69fde83383c09ba9e8e81bcc29ef3065a10</span></td></tr>
-      <tr><td>Windows <code class="arch">x86_64</code><small>Windows 10 or 11, 64-bit</small></td><td class="m"><a href="/downloads/shrincsnet-bitcoin-8067cc7-win64.zip">shrincsnet-bitcoin-8067cc7-win64.zip</a><small>22.9 MB</small><span class="sha">sha256 07da63ce9ded0eb748d0f23f350410c9c6a2ddfe2e1ba2be11c196a4cdca6b2b</span></td></tr>
+      <tr><td>Linux <code class="arch">x86_64</code><small>glibc 2.38+: Ubuntu 24.04, Debian 13, Fedora 39 or newer</small></td><td class="m"><a href="/downloads/shrincsnet-bitcoin-ace7e8b-x86_64-linux-gnu.tar.gz">shrincsnet-bitcoin-ace7e8b-x86_64-linux-gnu.tar.gz</a><small>23.5 MB</small><span class="sha">sha256 a3dfa5b94127badb83b56b901ac13e169ca7245f55871591a714c85f748f1570</span></td></tr>
+      <tr><td>Linux <code class="arch">aarch64</code><small>arm64, glibc 2.38+: Raspberry Pi 4/5 (64-bit OS), Graviton, Ampere</small></td><td class="m"><a href="/downloads/shrincsnet-bitcoin-ace7e8b-aarch64-linux-gnu.tar.gz">shrincsnet-bitcoin-ace7e8b-aarch64-linux-gnu.tar.gz</a><small>22.0 MB</small><span class="sha">sha256 9230978e7cfcbff8ef221af79d861bb3c5804cc55c50f6260e5a150393f3b750</span></td></tr>
+      <tr><td>Windows <code class="arch">x86_64</code><small>Windows 10 or 11, 64-bit</small></td><td class="m"><a href="/downloads/shrincsnet-bitcoin-ace7e8b-win64.zip">shrincsnet-bitcoin-ace7e8b-win64.zip</a><small>22.9 MB</small><span class="sha">sha256 a1d4191a063991efeac427635728e57ec233e93a1d0f2d60c663c934534054e0</span></td></tr>
     </table>
 <pre>sha256sum -c --ignore-missing SHA256SUMS
-tar xzf shrincsnet-bitcoin-8067cc7-x86_64-linux-gnu.tar.gz
-cd shrincsnet-bitcoin-8067cc7-x86_64-linux-gnu
+tar xzf shrincsnet-bitcoin-ace7e8b-x86_64-linux-gnu.tar.gz
+cd shrincsnet-bitcoin-ace7e8b-x86_64-linux-gnu
 bin/bitcoind -conf="$PWD/bitcoin.conf" -daemon</pre>
   </section>
 <!-- downloads:end -->
@@ -452,7 +492,8 @@ def solve(challenge, bits):
 
   <section id="rules">
     <h2>Consensus rules</h2>
-    <p>In addition to the usual signet rules, Hashstone from height 1 (deployment <code>hashstone</code>). Specification:
+    <p>In addition to the usual signet rules, Hashstone from height 1 (deployment <code>hashstone</code>), described here, and
+      <a href="#waystone">Waystone</a> in witness v3 from height 4,800. Hashstone's specification:
       <a href="https://github.com/bitcoin/bips/blob/master/bip-0360.mediawiki">BIP 360</a>,
       <a href="https://github.com/bitcoin-hashstone/bips/blob/hashstone/bip-tapscript-c2.md">bip-tapscript-c2</a>,
       <a href="https://github.com/bitcoin-hashstone/bips/blob/hashstone/bip-p521-schnorr.md">bip-p521-schnorr</a> (libp521/v4) and

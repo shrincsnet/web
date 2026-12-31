@@ -13,7 +13,7 @@ SHRINCSnet was restarted from the genesis block at 13:16 UTC on 2026-12-23 to ru
 - Previous chain: challenge `512103e315631984f5d5cbe7e95fe0cf05e9807e90a951c63fa4c01935e59286fb612551ae`, magic `2dae4e98`, heights 0 to 8511. It ran the Delving Bitcoin design ("Waystone": P2MR leaves 0xc2 PQC and 0xc4 ECC), HashCover (`OP_CHECKSHRINCS*` in 0xc0 tapscript, from height 1850) and P-521 keys in 0xc0 tapscript (from height 6990). None of these rules exist on the new chain; in particular 0xc2 now means bip-tapscript-c2.
 - New chain: the challenge and magic above, deployment `hashstone` active from height 1, node from [bitcoin-hashstone/bitcoin#7](https://github.com/bitcoin-hashstone/bitcoin/pull/7) plus `-signetblocktime`.
 - Nothing carries over: balances, UTXOs, txids, addresses' history and block hashes of the previous chain are gone. Get new coins from the faucet.
-- Node operators: install the new binaries (or build `hashstone-pr7-signet`) and use the new `bitcoin.conf`. Nodes with the old challenge cannot connect. The new chain lives in `<datadir>/signet_792cf696`; the old `signet/` directory can be deleted.
+- Node operators: install the new binaries (or build `waystone-hashstone`) and use the new `bitcoin.conf`. Nodes with the old challenge cannot connect. The new chain lives in `<datadir>/signet_792cf696`; the old `signet/` directory can be deleted.
 - Do not use wallets built for the previous rules (the old web wallet, bdk-dev `feat/p2mr`, MCP wallet tools before 2.0): they put keys in 0xc2/0xc4 leaves the old way, and coins sent to such outputs can be lost.
 - MCP server 2.0.0: `status.hashstone_deployment` replaces the `p2mr`, `hashcover` and `p521` deployment fields; transaction summaries are under `hashstone`; the wallet tools return "not available".
 
@@ -32,14 +32,16 @@ txindex=1
 signetchallenge=512103ccf12d97810579693a7dc0b44666bd89cb6b04a7f08a01cf10bceb2388d94c9a51ae
 signetblocktime=150
 testactivationheight=hashstone@1
+testactivationheight=waystone@4800
 addnode=shrincsnet.com:38333
 ```
 
 - Network magic `792cf696`; genesis is the standard signet genesis block. The node keeps the chain in the `signet_792cf696` directory of its datadir.
 - Default P2P port 38333, RPC port 38332.
-- Addresses use the `tb` human-readable part; P2MR addresses start with `tb1z`.
+- Addresses use the `tb` human-readable part; P2MR addresses start with `tb1z` and Waystone addresses with `tb1r`.
 - A block is produced about every 150 seconds (`-signetblocktime`, added for SHRINCSnet).
-- Hashstone (deployment `hashstone`) is active from height 1.
+- Hashstone (deployment `hashstone`) is active from height 1, and Waystone (deployment `waystone`) from height 4800.
+- Nodes from before 2026-12-31 need the new binaries and the `waystone@4800` line before block 4800. Without them a node still follows the chain, but does not check Waystone spends.
 
 ## Endpoints
 
@@ -59,7 +61,7 @@ addnode=shrincsnet.com:38333
 
 | Repository | Branch | What it adds |
 |---|---|---|
-| [shrincsnet/bitcoin-dev](https://github.com/shrincsnet/bitcoin-dev/tree/hashstone-pr7-signet) | `hashstone-pr7-signet` | The node: [bitcoin-hashstone/bitcoin#7](https://github.com/bitcoin-hashstone/bitcoin/pull/7) (Bitcoin Core 32.99 with P2MR, leaf version 0xc2, SHRINCS and P-521 verifiers) plus `-signetblocktime` ([#130](https://github.com/shrincsnet/bitcoin-dev/pull/130)) |
+| [shrincsnet/bitcoin-dev](https://github.com/shrincsnet/bitcoin-dev/tree/waystone-hashstone) | `waystone-hashstone` | The node: [bitcoin-hashstone/bitcoin#7](https://github.com/bitcoin-hashstone/bitcoin/pull/7) (Bitcoin Core 32.99 with P2MR, leaf version 0xc2, SHRINCS and P-521 verifiers) plus `-signetblocktime` ([#130](https://github.com/shrincsnet/bitcoin-dev/pull/130)) and Waystone in witness v3 |
 | [bitcoin-hashstone/bitcoin](https://github.com/bitcoin-hashstone/bitcoin/pull/7) | PR #7 | The Hashstone reference implementation |
 | [bitcoin-hashstone/bips](https://github.com/bitcoin-hashstone/bips/tree/hashstone) | `hashstone` | The BIP drafts and test vectors ([#4](https://github.com/bitcoin-hashstone/bips/pull/4)) |
 | [shrincsnet/mempool](https://github.com/shrincsnet/mempool/tree/hashstone-rules) | `hashstone-rules` | The explorer: mempool v3.3.2 plus P2MR outputs, Hashstone spends (0xc2 key types) and script trees ([#33](https://github.com/shrincsnet/mempool/pull/33)) |
@@ -75,7 +77,7 @@ Specification:
 
 ## Consensus rules
 
-These apply in addition to the usual signet rules, from height 1 (deployment `hashstone`).
+These apply in addition to the usual signet rules, from height 1 (deployment `hashstone`). Waystone, from height 4800, has its own section below.
 
 ### P2MR output (BIP 360)
 
@@ -141,12 +143,27 @@ The following are valid in blocks but rejected by mempool policy:
 | witness stack items > 5,778 bytes in a 0xc2 spend | 5,778 is the largest SHRINCS signature with a hash type |
 | witness stack items > 80 bytes in a 0xc0 spend (Taproot or P2MR) | same as Taproot |
 
+## Waystone (witness v3, from height 4800)
+
+A second proposal on the same chain: the soft fork `waystone`, active from block 4800, beside Hashstone, whose rules do not change. Drafts: [Wayscript](https://github.com/BitcoinWaystone/bips/pull/1), [Waystone](https://github.com/BitcoinWaystone/bips/pull/2), [Schnorr for secp521r1](https://github.com/BitcoinWaystone/bips/pull/3). Discussion: https://delvingbitcoin.org/t/waystone-updates/4108. Implementation: [shrincsnet/bitcoin-dev, branch waystone-hashstone](https://github.com/shrincsnet/bitcoin-dev/tree/waystone-hashstone), with notes in `doc/waystone.md`.
+
+- Difference with the drafts: they use witness v2 with leaf version 0xc2, as Hashstone does with other rules. On SHRINCSnet Waystone outputs are witness v3: `OP_3 <32-byte Merkle root>`, `tb1r…` addresses. All else is as in the drafts.
+- Before block 4800 anyone can spend a `tb1r…` output with a 32-byte program: do not fund one earlier.
+- Witness: `<stack...> <script> <control block> [annex]`. The control block is `1 + 32m` bytes (0 ≤ m ≤ 128); its whole first byte is the leaf version, 0xc2 for Wayscript. Any other leaf version is valid without running the script.
+- A public key is a key type byte and key data. Type bits: 0x01 secp256k1 (32-byte key, 64-byte signature, weight 50), 0x02 P-521 Schnorr (66, 131, 131; not Hashstone's scheme), 0x40 SHRINCS (48-byte key, context `bitcoin0`, weight equal to its signature size). Bits combine: such a key needs a signature of each scheme, lowest bit first, and each signs a hash of the message and signature before it. Other types are unknown: any non-empty signature succeeds.
+- Every signature ends in a hash type byte (0x01, 0x02, 0x03, 0x81, 0x82, 0x83); 0x00 and leaving it out are invalid.
+- The validation weight budget is the size of the input's witness, without the extra 50 of BIP 342.
+- Initial stack elements may be up to 6,000 bytes and pushes up to 520. Elements over 520 bytes can only be moved, dropped, measured with `OP_SIZE` or used by signature opcodes.
+- Relay: annexes, unknown key types, other leaf versions and stack items over 5,973 bytes are non-standard.
+- Signing: no wallet signs these spends yet. Use `test/functional/test_framework/waystone.py` (`WayscriptKey`, `waystone_tree`, `wayscript_msg`); examples in `test/functional/feature_waystone.py`.
+- The explorer does not decode Waystone scripts yet.
+
 ## Run a node
 
 Build from source:
 
 ```
-git clone -b hashstone-pr7-signet https://github.com/shrincsnet/bitcoin-dev
+git clone -b waystone-hashstone https://github.com/shrincsnet/bitcoin-dev
 cd bitcoin-dev
 cmake -B build
 cmake --build build -j"$(nproc)"
@@ -154,20 +171,20 @@ cmake --build build -j"$(nproc)"
 
 Use the `bitcoin.conf` from "Network parameters" above.
 
-Or download prebuilt binaries from https://shrincsnet.com/#downloads (built with the depends system from commit [8067cc7](https://github.com/shrincsnet/bitcoin-dev/commit/8067cc7); not reproducible, not signed; no GUI). Each archive contains `bitcoind`, `bitcoin-cli`, `bitcoin-tx`, `bitcoin-util`, `bitcoin-wallet`, `bitcoin` and a `bitcoin.conf` for this network.
+Or download prebuilt binaries from https://shrincsnet.com/#downloads (built with the depends system from commit [ace7e8b](https://github.com/shrincsnet/bitcoin-dev/commit/ace7e8b); not reproducible, not signed; no GUI). Each archive contains `bitcoind`, `bitcoin-cli`, `bitcoin-tx`, `bitcoin-util`, `bitcoin-wallet`, `bitcoin` and a `bitcoin.conf` for this network.
 
 | Platform | File | sha256 |
 |---|---|---|
-| Linux x86_64 (glibc 2.38+) | [shrincsnet-bitcoin-8067cc7-x86_64-linux-gnu.tar.gz](https://shrincsnet.com/downloads/shrincsnet-bitcoin-8067cc7-x86_64-linux-gnu.tar.gz) | `e32a50513f66981da054e7bec8685b3fece7106ed9775b9c3bab8b2be78c5a18` |
-| Linux aarch64 (glibc 2.38+) | [shrincsnet-bitcoin-8067cc7-aarch64-linux-gnu.tar.gz](https://shrincsnet.com/downloads/shrincsnet-bitcoin-8067cc7-aarch64-linux-gnu.tar.gz) | `7efa6687c6dd3537cb142236b3fcf69fde83383c09ba9e8e81bcc29ef3065a10` |
-| Windows 10/11 x86_64 | [shrincsnet-bitcoin-8067cc7-win64.zip](https://shrincsnet.com/downloads/shrincsnet-bitcoin-8067cc7-win64.zip) | `07da63ce9ded0eb748d0f23f350410c9c6a2ddfe2e1ba2be11c196a4cdca6b2b` |
+| Linux x86_64 (glibc 2.38+) | [shrincsnet-bitcoin-ace7e8b-x86_64-linux-gnu.tar.gz](https://shrincsnet.com/downloads/shrincsnet-bitcoin-ace7e8b-x86_64-linux-gnu.tar.gz) | `a3dfa5b94127badb83b56b901ac13e169ca7245f55871591a714c85f748f1570` |
+| Linux aarch64 (glibc 2.38+) | [shrincsnet-bitcoin-ace7e8b-aarch64-linux-gnu.tar.gz](https://shrincsnet.com/downloads/shrincsnet-bitcoin-ace7e8b-aarch64-linux-gnu.tar.gz) | `9230978e7cfcbff8ef221af79d861bb3c5804cc55c50f6260e5a150393f3b750` |
+| Windows 10/11 x86_64 | [shrincsnet-bitcoin-ace7e8b-win64.zip](https://shrincsnet.com/downloads/shrincsnet-bitcoin-ace7e8b-win64.zip) | `a1d4191a063991efeac427635728e57ec233e93a1d0f2d60c663c934534054e0` |
 
 Checksums: https://shrincsnet.com/downloads/SHA256SUMS. Start with `bitcoind -conf=<path to the archive's bitcoin.conf>`.
 
 Archives of the previous network's node (commit dd4b243 and earlier) do not work on this chain.
 
-- `getdeploymentinfo` lists the buried deployment `hashstone` (active from height 1).
-- `-testactivationheight=hashstone@<height>` sets its height (on regtest it is 1 by default).
+- `getdeploymentinfo` lists the buried deployments `hashstone` (active from height 1) and `waystone` (from height 4800).
+- `-testactivationheight=<deployment>@<height>` sets a height, once per deployment (on regtest both are 1 by default).
 
 ### Signing Hashstone spends
 
